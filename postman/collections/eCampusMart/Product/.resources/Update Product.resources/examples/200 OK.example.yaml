@@ -12,6 +12,8 @@ request:
           "price": 65000,
           "quantity": 3,
           "condition": "brand-new", //fairly-used
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours",
           "images": [
               {
                   "key": "key",
@@ -25,9 +27,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "594"
-    etag: W/"252-JSU9TzPfcAN8hjc43OSGBZSDnxo"
-    date: Tue, 06 Oct 2026 15:37:02 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -55,7 +54,9 @@ response:
           "storeId": null,
           "listingId": "LST-V7L5-3W",
           "status": "active",
-          "condition": "brand-new"
+          "condition": "brand-new",
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours"
         }
       }
 order: 1000

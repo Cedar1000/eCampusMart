@@ -1,4 +1,6 @@
 $kind: http-request
+description: |-
+  deliveryDuration and deliveryDurationUnit are null on stores created before delivery durations were added, until the owner sets them.
 url: "{{URL}}/product-stores/719b271f-0af2-4e60-9c24-3be55ca07225"
 method: GET
 body:

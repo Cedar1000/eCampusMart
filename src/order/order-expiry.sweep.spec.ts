@@ -6,6 +6,7 @@ import { OrderExpirySweep } from './order-expiry.sweep';
 
 describe('OrderExpirySweep', () => {
   let updates: { target: unknown; fields: Record<string, unknown> }[];
+  let where: jest.Mock;
   let expired: Partial<Order>[];
   let fail: boolean;
   let gateway: { notify: jest.Mock };
@@ -18,6 +19,7 @@ describe('OrderExpirySweep', () => {
       { id: 'order-2', productId: 'product-2', quantity: 1 },
     ];
     fail = false;
+    where = jest.fn();
 
     const repo = {
       createQueryBuilder: () => {
@@ -28,7 +30,7 @@ describe('OrderExpirySweep', () => {
             (update.fields = fields),
             builder
           ),
-          where: () => builder,
+          where: (...args: unknown[]) => (where(...args), builder),
           returning: () => builder,
           execute: () => {
             if (fail) throw new Error('db down');
@@ -45,7 +47,7 @@ describe('OrderExpirySweep', () => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
   });
 
-  it('expires pending orders without touching their products', async () => {
+  it('expires open orders without touching their products', async () => {
     await sweep.sweep();
 
     expect(updates).toEqual([
@@ -57,6 +59,11 @@ describe('OrderExpirySweep', () => {
         },
       },
     ]);
+    // A pending order's null expiresAt never matches
+    expect(where).toHaveBeenCalledWith(
+      'status IN (:...open) AND "expiresAt" < now()',
+      { open: [OrderStatus.PENDING, OrderStatus.ACCEPTED] },
+    );
   });
 
   it('tells both sides of each expired order', async () => {

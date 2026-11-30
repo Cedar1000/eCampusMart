@@ -15,9 +15,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "1690"
-    etag: W/"69a-lFaf5KHrTNFDCd+RQvCZE2ntJPg"
-    date: Wed, 07 Oct 2026 23:36:53 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -46,6 +43,8 @@ response:
           "listingId": "LST-B72L-TC",
           "status": "active",
           "condition": "brand-new",
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours",
           "images": [
             {
               "id": "26821351-a4f6-40fc-a6e4-1dd02ddd4d29",

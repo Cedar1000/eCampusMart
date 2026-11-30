@@ -15,9 +15,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "13695"
-    etag: W/"357f-PRX21OPsU/n15MUOQ9inBeMEJV0"
-    date: Thu, 08 Oct 2026 00:27:14 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -53,6 +50,8 @@ response:
             "listingId": "LST-9P9Z-4Q",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "c166f567-6be2-43bf-bbbf-dee6df29b428",
@@ -110,6 +109,8 @@ response:
             "listingId": "LST-B72L-TC",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "26821351-a4f6-40fc-a6e4-1dd02ddd4d29",
@@ -167,6 +168,8 @@ response:
             "listingId": "LST-5GOV-0C",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "8ac26cfa-d8a3-40df-ac68-4bdfe2d85e7f",
@@ -206,6 +209,8 @@ response:
             "listingId": "LST-UF1S-KP",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "9ddf7a4f-c649-483d-9124-942378bf3828",
@@ -245,6 +250,8 @@ response:
             "listingId": "LST-C6EB-8K",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "b2d64f2e-64c3-425f-992d-b7be3deb8cad",
@@ -284,6 +291,8 @@ response:
             "listingId": "LST-V7L5-3W",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "ec9e7ec6-4e04-4341-a774-10699b474a2f",
@@ -323,6 +332,8 @@ response:
             "listingId": "LST-ATQM-RW",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "ce9d3b60-d39c-4b3e-96d8-c450c2e6d44b",
@@ -362,6 +373,8 @@ response:
             "listingId": "LST-D4N1-M7",
             "status": "active",
             "condition": "fairly-used",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "7b270a69-1728-42f4-bd5f-3075cf15092d",
@@ -419,6 +432,8 @@ response:
             "listingId": "LST-W6K3-P9",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "f9a1d51e-3c98-4e15-a4d8-6a315a962cf0",
@@ -476,6 +491,8 @@ response:
             "listingId": "LST-F8Q2-R5",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "1a014309-e6e4-433a-8cdb-3b34876fc1e9",

@@ -6,6 +6,7 @@ export enum NotificationType {
   OFFER_RECEIVED = 'offer-received',
   OFFER_ACCEPTED = 'offer-accepted',
   ORDER_PLACED = 'order-placed',
+  ORDER_ACCEPTED = 'order-accepted',
   ORDER_COMPLETED = 'order-completed',
   ORDER_CANCELLED = 'order-cancelled',
   REVIEW_PENDING = 'review-pending',

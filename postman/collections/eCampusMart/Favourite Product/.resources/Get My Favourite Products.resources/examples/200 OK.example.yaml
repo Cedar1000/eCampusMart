@@ -11,9 +11,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "1257"
-    etag: W/"4e9-MGss16Ia1tkC1tfU0g3OaSoHOR0"
-    date: Tue, 06 Oct 2026 18:51:31 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -55,6 +52,8 @@ response:
               "listingId": "LST-CQOY-8L",
               "status": "active",
               "condition": "brand-new",
+              "deliveryDuration": null,
+              "deliveryDurationUnit": null,
               "images": [
                 {
                   "id": "b2f371be-5aa3-4755-b63c-1dcfd062052c",

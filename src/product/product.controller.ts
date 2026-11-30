@@ -10,6 +10,7 @@ import {
   UseGuards,
   UseInterceptors,
   ParseUUIDPipe,
+  BadRequestException,
 } from '@nestjs/common';
 
 import { ProductService } from './product.service';
@@ -38,6 +39,7 @@ export class ProductController {
   @UseGuards(
     HasCampusGuard,
     HasProductUploadBalanceGuard,
+    ValidProductStoreGuard,
     ValidProductCategoryGuard,
   )
   create(
@@ -46,6 +48,8 @@ export class ProductController {
   ) {
     createProductDto.userId = user.id;
     createProductDto.campusId = user.campusId;
+
+    if (createProductDto.storeId) createProductDto.isStoreProduct = true;
 
     return this.productService.create(createProductDto);
   }
@@ -60,6 +64,12 @@ export class ProductController {
     @Body() createProductDto: CreateProductDto,
     @CurrentUser() user: User,
   ) {
+    if (!createProductDto.storeId) {
+      throw new BadRequestException(
+        'storeId is required when creating a store product',
+      );
+    }
+
     createProductDto.userId = user.id;
     createProductDto.campusId = user.campusId;
     createProductDto.isStoreProduct = true;

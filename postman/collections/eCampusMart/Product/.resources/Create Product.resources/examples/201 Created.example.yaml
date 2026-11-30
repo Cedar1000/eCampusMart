@@ -12,6 +12,8 @@ request:
           "price": 65000,
           "quantity": 3,
           "condition": "brand-new", //fairly-used
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours",
           "images": [
               {
                   "key": "key",
@@ -25,9 +27,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "701"
-    etag: W/"2bd-HrvW81oYY/3IQ6wfyyiPzxc6keA"
-    date: Sat, 03 Oct 2026 13:05:10 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -54,6 +53,8 @@ response:
           "listingId": "LST-V7L5-3W",
           "status": "active",
           "condition": "fairly-used",
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours",
           "images": [
             {
               "key": "key",

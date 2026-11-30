@@ -1,4 +1,6 @@
 $kind: http-request
+description: |-
+  Creates a product. Without a storeId, deliveryDuration and deliveryDurationUnit are both required. deliveryDurationUnit is "hours" or "days". In hours, deliveryDuration must be 24, 48 or 72. In days, it can be any whole number from 1. With a storeId, the store must be yours and have a category and a delivery duration. The product then takes the store's category and delivery duration, replacing any you send, and isStoreProduct is set to true.
 url: "{{URL}}/products"
 method: POST
 body:
@@ -11,6 +13,8 @@ body:
         "price": 65000,
         "quantity": 3,
         "condition": "brand-new", //fairly-used
+        "deliveryDuration": 24, //hours: 24, 48 or 72. days: any whole number from 1
+        "deliveryDurationUnit": "hours", //days
         "images": [
             {
                 "key": "key-1",

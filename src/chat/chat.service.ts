@@ -157,7 +157,14 @@ export class ChatService {
   // The sender must be the user or one of their stores. An offer message also creates
   // the offer, which comes back on the message
   async create(createChatDto: CreateChatDto, userId: string) {
-    const { senderId, receiverId, amount, ...messageFields } = createChatDto;
+    const {
+      senderId,
+      receiverId,
+      amount,
+      deliveryDuration,
+      deliveryDurationUnit,
+      ...messageFields
+    } = createChatDto;
 
     await this.assertOwnParticipant(userId, senderId);
 
@@ -234,6 +241,8 @@ export class ChatService {
           sellerType: sender.type as string as OfferSellerType,
           productId: createChatDto.productId,
           amount: Math.round(Number(amount) * 100), // Store in kobo
+          deliveryDuration,
+          deliveryDurationUnit,
         }),
       );
 

@@ -26,9 +26,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "627"
-    etag: W/"273-batOvfJbnHpLaSLiGn4XgRxLG+Y"
-    date: Wed, 07 Oct 2026 23:12:21 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -56,7 +53,9 @@ response:
           "storeId": "ccdfa759-a60f-4a00-8f06-7656779a0c62",
           "listingId": "LST-UF1S-KP",
           "status": "active",
-          "condition": "brand-new"
+          "condition": "brand-new",
+          "deliveryDuration": 3,
+          "deliveryDurationUnit": "days"
         }
       }
 order: 2000

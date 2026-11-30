@@ -14,9 +14,6 @@ response:
   headers:
     X-Powered-By: Express
     Content-Type: application/json; charset=utf-8
-    Content-Length: "4536"
-    ETag: W/"11b8-p4Ba7VWukQ9niynHZhLGmU2fqNI"
-    Date: Wed, 30 Sep 2026 11:08:44 GMT
     Connection: keep-alive
     Keep-Alive: timeout=5
   body:
@@ -50,6 +47,8 @@ response:
                   "listingId": "LST-3K9P-X4",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "8b254363-6d3c-4470-848c-1db796d6250f",
@@ -102,6 +101,8 @@ response:
                   "listingId": "LST-AIR3-03",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [],
                   "user": {
                       "firstName": "Cedar",
@@ -129,6 +130,8 @@ response:
                   "listingId": "LST-IP11-05",
                   "status": "active",
                   "condition": "fairly-used",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [],
                   "user": {
                       "firstName": "Cedar",
@@ -156,6 +159,8 @@ response:
                   "listingId": "LST-IPH1-01",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [],
                   "user": {
                       "firstName": "Cedar",
@@ -183,6 +188,8 @@ response:
                   "listingId": "LST-SAM2-02",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [],
                   "user": {
                       "firstName": "Cedar",

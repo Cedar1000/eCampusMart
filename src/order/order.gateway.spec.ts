@@ -184,6 +184,25 @@ describe('OrderGateway', () => {
       });
     });
 
+    it('tells the buyer their order was accepted', async () => {
+      await gateway.notify(order, 'accepted', 'seller-1');
+
+      const text = {
+        title: 'Order accepted',
+        body: 'Your order for iphone 12 was accepted',
+      };
+      expect(notifications.create).toHaveBeenCalledWith({
+        userId: 'buyer-1',
+        type: NotificationType.ORDER_ACCEPTED,
+        ...text,
+        data: { orderId: 'order-1', productId: 'product-1' },
+      });
+      expect(push.send).toHaveBeenCalledWith(
+        ['buyer-1'],
+        expect.objectContaining(text),
+      );
+    });
+
     it("doesn't add one for an expired order", async () => {
       await gateway.notify(order, 'expired');
 

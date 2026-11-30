@@ -11,9 +11,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "1026"
-    etag: W/"402-pqvQQwZ9Sx9sTWv6qb+/T6egrbo"
-    date: Fri, 16 Oct 2026 16:58:23 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -39,6 +36,8 @@ response:
           "logoKey": "ECampusMart/emg8ngwuxc0hnmcceayw",
           "banner": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1792059849/ECampusMart/unvzjw9gpk1ymm71jpnu.jpg",
           "bannerKey": "ECampusMart/unvzjw9gpk1ymm71jpnu",
+          "deliveryDuration": 3,
+          "deliveryDurationUnit": "days",
           "campus": {
             "id": "801b075c-10d6-42be-972e-2d83df5580fd",
             "createdAt": "2026-08-28T17:49:23.896Z",

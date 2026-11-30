@@ -23,9 +23,6 @@ response:
   headers:
     X-Powered-By: Express
     Content-Type: application/json; charset=utf-8
-    Content-Length: "13203"
-    ETag: W/"3393-RpooOWuZtmCVpByhNiCeUsq2Bg4"
-    Date: Fri, 25 Sep 2026 12:03:20 GMT
     Connection: keep-alive
     Keep-Alive: timeout=5
   body:
@@ -59,6 +56,8 @@ response:
                   "listingId": "LST-3K9P-X4",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "c171bdf5-2e7e-404c-86e0-01e3f0b83af2",
@@ -111,6 +110,8 @@ response:
                   "listingId": "LST-7Q2M-B8",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "4bf9125f-69c9-4177-9bab-31f3105b6dec",
@@ -163,6 +164,8 @@ response:
                   "listingId": "LST-D4N1-M7",
                   "status": "active",
                   "condition": "fairly-used",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "7b270a69-1728-42f4-bd5f-3075cf15092d",
@@ -215,6 +218,8 @@ response:
                   "listingId": "LST-F8Q2-R5",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "1a014309-e6e4-433a-8cdb-3b34876fc1e9",
@@ -267,6 +272,8 @@ response:
                   "listingId": "LST-N5R1-C9",
                   "status": "active",
                   "condition": "fairly-used",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "d237cae8-4ecd-400f-bb8b-ce7450858c88",
@@ -319,6 +326,8 @@ response:
                   "listingId": "LST-W6K3-P9",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "b92c49c5-7e0b-4ccc-bc0d-c4105c156513",
@@ -371,6 +380,8 @@ response:
                   "listingId": "LST-ANK4-04",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [],
                   "user": {
                       "firstName": "Cedar",
@@ -398,6 +409,8 @@ response:
                   "listingId": "LST-49OT-XP",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "44ceae78-4754-4c81-9673-1291c36ed9de",
@@ -434,6 +447,8 @@ response:
                   "listingId": "LST-AIR3-03",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [],
                   "user": {
                       "firstName": "Cedar",
@@ -461,6 +476,8 @@ response:
                   "listingId": "LST-IP11-05",
                   "status": "active",
                   "condition": "fairly-used",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [],
                   "user": {
                       "firstName": "Cedar",

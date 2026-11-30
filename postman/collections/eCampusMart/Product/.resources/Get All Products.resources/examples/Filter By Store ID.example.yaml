@@ -15,8 +15,6 @@ response:
     cache-control: public, max-age=0, must-revalidate
     content-encoding: br
     content-type: application/json; charset=utf-8
-    date: Sun, 04 Oct 2026 21:24:09 GMT
-    etag: W/"1597-IiXnPSr3Vk1CeA9I3G2qmtuYQIM"
     server: Vercel
     strict-transport-security: max-age=63072000; includeSubDomains; preload
     x-powered-by: Express
@@ -55,6 +53,8 @@ response:
             "listingId": "LST-0JT3-5R",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "eeb1e509-f3be-4cb7-a9c3-3b656d3d7306",
@@ -101,6 +101,8 @@ response:
             "listingId": "LST-8PWB-KD",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "780c0070-b545-4aa7-9a98-a1e85547c15b",
@@ -147,6 +149,8 @@ response:
             "listingId": "LST-W3YG-AA",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "fe4e6092-7a32-4d14-8b15-13fc4da7ca82",
@@ -193,6 +197,8 @@ response:
             "listingId": "LST-O25P-OA",
             "status": "active",
             "condition": "brand-new",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null,
             "images": [
               {
                 "id": "f706f476-bb25-4201-a616-ea8816558d02",

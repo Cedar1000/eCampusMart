@@ -10,9 +10,10 @@ import { UpdateProductDto } from './dto/update-product.dto';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
 
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, EntityManager, Repository } from 'typeorm';
 
 import { Product } from './entities/product.entity';
+import { ProductStore } from 'src/product-store/entities/product-store.entity';
 
 import * as factory from 'utils/handlerFactory';
 import IQuery from 'interfaces/query.Interface';
@@ -58,6 +59,13 @@ export class ProductService {
     const reference = generateReference();
 
     const created = await this.dataSource.transaction(async (manager) => {
+      if (productData.storeId) {
+        Object.assign(
+          productData,
+          await this.getStoreDeliveryDuration(manager, productData.storeId),
+        );
+      }
+
       const wallet = await manager.findOne(Wallet, {
         where: { userId: productData.userId },
         lock: { mode: 'pessimistic_write' },
@@ -141,6 +149,8 @@ export class ProductService {
   async update(id: string, updateProductDto: UpdateProductDto) {
     const { images, ...productData } = updateProductDto;
 
+    await this.applyStoreDeliveryDuration(id, productData);
+
     const data = await factory.updateOne(this.productRepo, id, productData);
 
     if (images?.length) {
@@ -187,6 +197,67 @@ export class ProductService {
 
       return productImage;
     });
+  }
+
+  // A product takes the store's delivery duration when it joins the store and
+  // keeps it, so later changes to the store only affect products added after
+  private async applyStoreDeliveryDuration(
+    id: string,
+    productData: Omit<UpdateProductDto, 'images'>,
+  ) {
+    const { storeId, deliveryDuration, deliveryDurationUnit } = productData;
+
+    if (
+      storeId === undefined &&
+      deliveryDuration === undefined &&
+      deliveryDurationUnit === undefined
+    ) {
+      return;
+    }
+
+    const product = await this.productRepo.findOne({
+      where: { id },
+      select: ['id', 'storeId'],
+    });
+
+    if (!product) throw new NotFoundException('No resource with that ID');
+
+    const newStoreId = storeId === undefined ? product.storeId : storeId;
+
+    if (!newStoreId) return;
+
+    if (newStoreId === product.storeId) {
+      delete productData.deliveryDuration;
+      delete productData.deliveryDurationUnit;
+      return;
+    }
+
+    Object.assign(
+      productData,
+      await this.getStoreDeliveryDuration(this.productRepo.manager, newStoreId),
+    );
+  }
+
+  private async getStoreDeliveryDuration(
+    manager: EntityManager,
+    storeId: string,
+  ) {
+    const store = await manager.findOne(ProductStore, {
+      where: { id: storeId },
+      select: ['id', 'deliveryDuration', 'deliveryDurationUnit'],
+    });
+
+    if (!store) throw new NotFoundException('Product store not found');
+
+    const { deliveryDuration, deliveryDurationUnit } = store;
+
+    if (!deliveryDuration || !deliveryDurationUnit) {
+      throw new BadRequestException(
+        'Set a delivery duration on your store before adding products to it',
+      );
+    }
+
+    return { deliveryDuration, deliveryDurationUnit };
   }
 
   private getUploadAmount(quantity = 1) {

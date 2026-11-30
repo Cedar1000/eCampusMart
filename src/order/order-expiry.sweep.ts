@@ -4,11 +4,13 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { Order } from './entities/order.entity';
-import { OrderStatus } from './enums/order-status.enum';
+import { OPEN_ORDER_STATUSES, OrderStatus } from './enums/order-status.enum';
 import { OrderGateway } from './order.gateway';
 
-// Pending orders past their expiresAt become expired. Their units were never
-// taken from the product, so it's left alone
+// Accepted orders past their expiresAt become expired. Their units were never
+// taken from the product, so it's left alone. New pending orders have no
+// expiresAt, so they wait for the seller; ones placed when it was set at
+// creation still expire
 @Injectable()
 export class OrderExpirySweep {
   private readonly logger = new Logger(OrderExpirySweep.name);
@@ -27,8 +29,8 @@ export class OrderExpirySweep {
         .createQueryBuilder()
         .update(Order)
         .set({ status: OrderStatus.EXPIRED, expiredAt: () => 'now()' })
-        .where('status = :pending AND "expiresAt" < now()', {
-          pending: OrderStatus.PENDING,
+        .where('status IN (:...open) AND "expiresAt" < now()', {
+          open: OPEN_ORDER_STATUSES,
         })
         .returning('*')
         .execute();

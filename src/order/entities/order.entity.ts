@@ -1,5 +1,6 @@
 import { BeforeInsert, Column, Entity } from 'typeorm';
 import { BaseEntity } from 'src/common/base.entity';
+import { DeliveryDurationUnit } from 'src/common/delivery-duration/delivery-duration';
 
 import { OrderStatus } from '../enums/order-status.enum';
 import { randomInt } from 'crypto';
@@ -47,11 +48,24 @@ export class Order extends BaseEntity {
   @Column({ type: 'text', nullable: true })
   metadata?: string;
 
-  @Column()
+  // Saved when ordered, so later changes to the product or store don't affect
+  // it: the accepted offer's, else the product's, else its store's. If none was
+  // set then, it's null until the seller accepts
+  @Column({ type: 'int', nullable: true })
+  deliveryDuration?: number | null;
+
+  @Column({ type: 'enum', enum: DeliveryDurationUnit, nullable: true })
+  deliveryDurationUnit?: DeliveryDurationUnit | null;
+
+  // Set from the delivery duration when the seller accepts; null until then
+  @Column({ nullable: true })
   expiresAt: Date;
 
-  // When the order left pending, for the app's timeline (createdAt is when it
+  // When each change happened, for the app's timeline (createdAt is when it
   // was placed). Null until it happens
+  @Column({ type: 'timestamptz', nullable: true })
+  acceptedAt: Date | null;
+
   @Column({ type: 'timestamptz', nullable: true })
   completedAt: Date | null;
 
@@ -75,13 +89,6 @@ export class Order extends BaseEntity {
 
   @Column({ default: false })
   hiddenByBuyer: boolean;
-
-  @BeforeInsert()
-  setExpiration() {
-    const expirationTime = new Date();
-    expirationTime.setHours(expirationTime.getHours() + 48); // offer expires in 48 hours
-    this.expiresAt = expirationTime;
-  }
 
   @BeforeInsert()
   generateSlug() {

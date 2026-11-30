@@ -19,6 +19,8 @@ describe('isNegotiable', () => {
     description: 'Clean',
     categoryId: 'phones',
     price: 75000,
+    deliveryDuration: 24,
+    deliveryDurationUnit: 'hours',
     images: [],
   };
 

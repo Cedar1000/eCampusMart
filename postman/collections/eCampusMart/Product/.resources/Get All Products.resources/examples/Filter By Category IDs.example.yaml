@@ -20,9 +20,6 @@ response:
   headers:
     X-Powered-By: Express
     Content-Type: application/json; charset=utf-8
-    Content-Length: "8567"
-    ETag: W/"2177-VAKt2+c+FXrKBkT8pSLXmBkq+3s"
-    Date: Fri, 25 Sep 2026 11:56:51 GMT
     Connection: keep-alive
     Keep-Alive: timeout=5
   body:
@@ -56,6 +53,8 @@ response:
                   "listingId": "LST-D4N1-M7",
                   "status": "active",
                   "condition": "fairly-used",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "e55fa882-92d4-44f6-a924-a0deebd3978c",
@@ -108,6 +107,8 @@ response:
                   "listingId": "LST-W6K3-P9",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "0c0a7aaa-174c-43d8-8751-ea168635ddf1",
@@ -160,6 +161,8 @@ response:
                   "listingId": "LST-F8Q2-R5",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "250bab15-3f39-46ba-9563-dced036f7470",
@@ -212,6 +215,8 @@ response:
                   "listingId": "LST-7Q2M-B8",
                   "status": "active",
                   "condition": "brand-new",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "e204246a-56d2-4280-8650-326a474e787d",
@@ -264,6 +269,8 @@ response:
                   "listingId": "LST-N5R1-C9",
                   "status": "active",
                   "condition": "fairly-used",
+                  "deliveryDuration": null,
+                  "deliveryDurationUnit": null,
                   "images": [
                       {
                           "id": "a76c1e63-bb35-4c67-8e89-b688840187af",

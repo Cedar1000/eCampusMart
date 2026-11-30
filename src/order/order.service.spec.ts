@@ -4,13 +4,18 @@ import {
   ForbiddenException,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
+import * as jwt from 'jsonwebtoken';
 
+import { DeliveryDurationUnit } from 'src/common/delivery-duration/delivery-duration';
+import { Offer } from 'src/offer/entities/offer.entity';
 import { Product } from 'src/product/entities/product.entity';
 import { ProductStatus } from 'src/product/enums/product-status.enum';
 import { Order } from './entities/order.entity';
 import { OrderStatus } from './enums/order-status.enum';
 import { OrderService, pendingReviewsFor } from './order.service';
+import { ProductStore } from 'src/product-store/entities/product-store.entity';
 import { PendingReview } from 'src/review/entities/pending-review.entity';
 import { uploadToCloudinary } from 'utils/cloudinary';
 
@@ -56,6 +61,10 @@ const matches = (where: string, current: Values, params: Values) =>
   where.split(' AND ').every((clause) => {
     const [column, operator, term] = clause.split(' ');
     if (column === 'id') return true;
+    if (operator === 'IN') {
+      const list = params[term.slice('(:...'.length, -1)] as unknown[];
+      return list.includes(current[column]);
+    }
     const left = Number(current[column]);
     const right = Number(/^\d+$/.test(term) ? term : params[term.slice(1)]);
     if (operator === '>=') return left >= right;
@@ -102,6 +111,9 @@ const fakeUpdate = (
 describe('OrderService', () => {
   let row: Partial<Order> | null;
   let product: Partial<Product> | null;
+  let store: Partial<ProductStore> | null;
+  let offer: Partial<Offer> | null;
+  let findOne: jest.Mock;
   let repo: {
     create: jest.Mock;
     save: jest.Mock;
@@ -117,6 +129,26 @@ describe('OrderService', () => {
 
   const order = (quantity?: number) =>
     service.create({ productId: 'product-1', quantity }, 'buyer-1');
+
+  // The buyer completes with the token in the seller's QR
+  const complete = (id = 'order-1', userId = 'buyer-1') =>
+    service.complete(
+      id,
+      userId,
+      jwt.sign(
+        { orderId: id, sellerId: 'seller-1', purpose: 'order-handover' },
+        'test-secret',
+      ),
+    );
+
+  const originalSecret = process.env.JWT_SECRET;
+  beforeAll(() => {
+    process.env.JWT_SECRET = 'test-secret';
+  });
+  afterAll(() => {
+    if (originalSecret === undefined) delete process.env.JWT_SECRET;
+    else process.env.JWT_SECRET = originalSecret;
+  });
 
   beforeEach(() => {
     row = {
@@ -135,13 +167,20 @@ describe('OrderService', () => {
       price: '75000.50' as unknown as number,
       quantity: 3,
       status: ProductStatus.ACTIVE,
+      deliveryDuration: 72,
+      deliveryDurationUnit: DeliveryDurationUnit.HOURS,
     };
+    store = { id: 'store-1' };
+    offer = { id: 'offer-1' };
 
     // Runs the service's conditional updates against `row` and `product`
     const manager = {
-      findOne: jest.fn((entity: unknown) =>
-        entity === Order ? row && { ...row } : product && { ...product },
-      ),
+      findOne: (findOne = jest.fn((entity: unknown) => {
+        if (entity === Offer) return offer && { ...offer };
+        if (entity === Order) return row && { ...row };
+        if (entity === ProductStore) return store && { ...store };
+        return product && { ...product };
+      })),
       createQueryBuilder: () => fakeUpdate(() => ({ row, product })),
       insert: jest.fn(),
       getRepository: () => repo,
@@ -156,54 +195,333 @@ describe('OrderService', () => {
       update: jest.fn(),
       find: jest.fn(() => [row]),
       count: jest.fn(() => 1),
-      findOne: jest.fn(() => row),
+      findOne: jest.fn(() => row && { ...row }),
       findOneBy: jest.fn(() => row),
       manager,
     };
     gateway = { notify: jest.fn() };
     service = new OrderService(repo as never, gateway as never);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
     upload.mockReset().mockResolvedValue('https://res.cloudinary.com/qr.png');
   });
 
-  it('saves a QR code of the order id after the order is created', async () => {
+  it('places the order without an expiresAt or QR code', async () => {
     const result = await order();
 
-    expect(upload).toHaveBeenCalledWith(
-      'data:image/png;base64,order-new',
-      'orders',
-      'order-new',
-    );
-    expect(repo.update).toHaveBeenCalledWith('order-new', {
-      qrCode: 'https://res.cloudinary.com/qr.png',
-    });
-    expect(result.data).toMatchObject({
-      qrCode: 'https://res.cloudinary.com/qr.png',
-    });
-  });
-
-  it('still creates the order when the QR upload fails', async () => {
-    upload.mockRejectedValue(new Error('cloudinary down'));
-    jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
-
-    const result = await order();
-
-    expect(result.data).toMatchObject({ id: 'order-new', amount: 75000.5 });
-    expect(repo.update).not.toHaveBeenCalled();
-  });
-
-  it('tells the seller and buyer the order was placed, with its QR code', async () => {
-    await order();
-
+    expect(upload).not.toHaveBeenCalled();
+    expect(result.data).not.toHaveProperty('expiresAt');
+    expect(result.data).not.toHaveProperty('qrCode');
+    expect(new Order()).not.toHaveProperty('setExpiration');
     expect(gateway.notify).toHaveBeenCalledWith(
-      expect.objectContaining({
-        id: 'order-new',
-        sellerId: 'seller-1',
-        buyerId: 'buyer-1',
-        qrCode: 'https://res.cloudinary.com/qr.png',
-      }),
+      expect.objectContaining({ id: 'order-new', sellerId: 'seller-1' }),
       'placed',
       'buyer-1',
     );
+  });
+
+  describe('the delivery duration of a new order', () => {
+    const { HOURS, DAYS } = DeliveryDurationUnit;
+    const none = { deliveryDuration: null, deliveryDurationUnit: null };
+    const fiveDays = { deliveryDuration: 5, deliveryDurationUnit: DAYS };
+    const threeDays = { deliveryDuration: 3, deliveryDurationUnit: DAYS };
+
+    const acceptOffer = (duration: Partial<Offer>) =>
+      service.create({ productId: 'product-1' }, 'buyer-1', {
+        id: 'offer-1',
+        amount: 500000,
+        ...duration,
+      });
+
+    it("is the accepted offer's", async () => {
+      const result = await acceptOffer(fiveDays);
+
+      expect(repo.save).toHaveBeenCalledWith(expect.objectContaining(fiveDays));
+      expect(result.data).toMatchObject({ offerId: 'offer-1', ...fiveDays });
+    });
+
+    it.each([
+      ['an offer without one', () => acceptOffer(none)],
+      ['no offer', () => order()],
+    ])("is the product's with %s", async (_case, place) => {
+      await place();
+
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          deliveryDuration: 72,
+          deliveryDurationUnit: HOURS,
+        }),
+      );
+      // The mock returns every field, but the database only the selected ones
+      expect(findOne).toHaveBeenCalledWith(
+        Product,
+        expect.objectContaining({
+          select: expect.arrayContaining([
+            'deliveryDuration',
+            'deliveryDurationUnit',
+          ]) as string[],
+        }),
+      );
+    });
+
+    it("is the store's when neither the offer nor product has one", async () => {
+      Object.assign(product!, { isStoreProduct: true, ...none });
+      Object.assign(store!, threeDays);
+
+      await acceptOffer(none);
+
+      expect(repo.save).toHaveBeenCalledWith(
+        expect.objectContaining(threeDays),
+      );
+    });
+
+    it('is left out when none is set, without refusing the order', async () => {
+      Object.assign(product!, none);
+
+      const result = await acceptOffer(none);
+
+      expect(result.data).toMatchObject({ id: 'order-new' });
+      expect(result.data).not.toHaveProperty('deliveryDuration');
+    });
+  });
+
+  describe('accept', () => {
+    const HOUR = 60 * 60 * 1000;
+    const now = new Date('2026-12-01T10:00:00.000Z');
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now });
+      row!.amount = 7500050;
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it.each([
+      [24, DeliveryDurationUnit.HOURS, 24],
+      [72, DeliveryDurationUnit.HOURS, 72],
+      [5, DeliveryDurationUnit.DAYS, 120],
+    ])('expires %s %s after accepting', async (duration, unit, hours) => {
+      product!.deliveryDuration = duration;
+      product!.deliveryDurationUnit = unit;
+      const expiresAt = new Date(now.getTime() + hours * HOUR);
+
+      const result = await service.accept('order-1', 'seller-1');
+
+      expect(row).toMatchObject({
+        status: OrderStatus.ACCEPTED,
+        acceptedAt: now,
+        expiresAt,
+        qrCode: 'https://res.cloudinary.com/qr.png',
+      });
+      expect(result.data).toMatchObject({ expiresAt, amount: 75000.5 });
+    });
+
+    it('makes a QR the buyer can complete with until the order expires', async () => {
+      await service.accept('order-1', 'seller-1');
+
+      const [image] = upload.mock.calls[0] as [string];
+      const token = image.replace('data:image/png;base64,', '');
+      expect(jwt.decode(token)).toMatchObject({
+        orderId: 'order-1',
+        exp: (now.getTime() + 72 * HOUR) / 1000,
+      });
+
+      // Past the 48 hours every QR used to last
+      jest.setSystemTime(now.getTime() + 71 * HOUR);
+      await service.complete('order-1', 'buyer-1', token);
+      expect(row!.status).toBe(OrderStatus.COMPLETED);
+    });
+
+    it('refuses the QR once the order has expired', async () => {
+      await service.accept('order-1', 'seller-1');
+      const [image] = upload.mock.calls[0] as [string];
+
+      jest.setSystemTime(now.getTime() + 72 * HOUR);
+      await expect(
+        service.complete(
+          'order-1',
+          'buyer-1',
+          image.replace('data:image/png;base64,', ''),
+        ),
+      ).rejects.toThrow('Invalid or expired handover token');
+    });
+
+    it('uses the duration saved on the order, not the current ones', async () => {
+      Object.assign(row!, {
+        offerId: 'offer-1',
+        deliveryDuration: 48,
+        deliveryDurationUnit: DeliveryDurationUnit.HOURS,
+      });
+      Object.assign(offer!, {
+        deliveryDuration: 5,
+        deliveryDurationUnit: DeliveryDurationUnit.DAYS,
+      });
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(row!.expiresAt).toEqual(new Date(now.getTime() + 48 * HOUR));
+    });
+
+    // These orders have no saved duration, so it's looked up when accepting
+    it("uses the offer's duration instead of the product's", async () => {
+      row!.offerId = 'offer-1';
+      Object.assign(offer!, {
+        deliveryDuration: 5,
+        deliveryDurationUnit: DeliveryDurationUnit.DAYS,
+      });
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(findOne).toHaveBeenCalledWith(
+        Offer,
+        expect.objectContaining({ where: { id: 'offer-1' } }),
+      );
+      expect(row).toMatchObject({
+        deliveryDuration: 5,
+        deliveryDurationUnit: DeliveryDurationUnit.DAYS,
+        expiresAt: new Date(now.getTime() + 120 * HOUR),
+      });
+    });
+
+    it('needs no duration on the product when the offer has one', async () => {
+      row!.offerId = 'offer-1';
+      Object.assign(product!, {
+        deliveryDuration: null,
+        deliveryDurationUnit: null,
+      });
+      Object.assign(offer!, {
+        deliveryDuration: 24,
+        deliveryDurationUnit: DeliveryDurationUnit.HOURS,
+      });
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(row!.expiresAt).toEqual(new Date(now.getTime() + 24 * HOUR));
+    });
+
+    it("uses the product's duration when the offer has none", async () => {
+      row!.offerId = 'offer-1';
+      Object.assign(offer!, {
+        deliveryDuration: null,
+        deliveryDurationUnit: null,
+      });
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(row!.expiresAt).toEqual(new Date(now.getTime() + 72 * HOUR));
+    });
+
+    it("uses the store's duration when its product has none", async () => {
+      Object.assign(product!, {
+        isStoreProduct: true,
+        deliveryDuration: null,
+        deliveryDurationUnit: null,
+      });
+      Object.assign(store!, {
+        deliveryDuration: 3,
+        deliveryDurationUnit: DeliveryDurationUnit.DAYS,
+      });
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(row!.expiresAt).toEqual(new Date(now.getTime() + 72 * HOUR));
+      // The mock returns every field, but the database only the selected ones
+      expect(findOne).toHaveBeenCalledWith(
+        Product,
+        expect.objectContaining({
+          select: expect.arrayContaining([
+            'storeId',
+            'isStoreProduct',
+          ]) as string[],
+        }),
+      );
+    });
+
+    it.each([
+      ['store', 'store-1'],
+      ['product', null],
+    ])('refuses when no duration is set on the %s', async (name, storeId) => {
+      Object.assign(product!, {
+        storeId,
+        deliveryDuration: null,
+        deliveryDurationUnit: null,
+      });
+
+      await expect(service.accept('order-1', 'seller-1')).rejects.toThrow(
+        `Set a delivery duration on your ${name} before accepting this order`,
+      );
+      expect(row!.status).toBe(OrderStatus.PENDING);
+    });
+
+    it('caps a duration too long to be a date', async () => {
+      product!.deliveryDuration = 2147483647;
+      product!.deliveryDurationUnit = DeliveryDurationUnit.DAYS;
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(row!.expiresAt).toEqual(new Date('9999-12-31T00:00:00.000Z'));
+    });
+
+    it('tells both sides without sharing the QR code', async () => {
+      await service.accept('order-1', 'seller-1');
+
+      expect(gateway.notify).toHaveBeenCalledWith(
+        expect.objectContaining({ status: OrderStatus.ACCEPTED }),
+        'accepted',
+        'seller-1',
+      );
+      const [[shared]] = gateway.notify.mock.calls as [[object]];
+      expect(shared).not.toHaveProperty('qrCode');
+    });
+
+    it('stays pending when the QR upload fails', async () => {
+      upload.mockRejectedValue(new Error('cloudinary down'));
+      jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+
+      await expect(service.accept('order-1', 'seller-1')).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(row!.status).toBe(OrderStatus.PENDING);
+      expect(gateway.notify).not.toHaveBeenCalled();
+    });
+
+    it("can't accept an order cancelled meanwhile", async () => {
+      upload.mockImplementation(() => {
+        row!.status = OrderStatus.CANCELLED;
+        return Promise.resolve('https://res.cloudinary.com/qr.png');
+      });
+
+      await expect(service.accept('order-1', 'seller-1')).rejects.toThrow(
+        ConflictException,
+      );
+      expect(row!.status).toBe(OrderStatus.CANCELLED);
+      expect(gateway.notify).not.toHaveBeenCalled();
+    });
+
+    it.each(['buyer-1', 'other'])('refuses %s', async (user) => {
+      await expect(service.accept('order-1', user)).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it.each([
+      OrderStatus.ACCEPTED,
+      OrderStatus.COMPLETED,
+      OrderStatus.CANCELLED,
+      OrderStatus.EXPIRED,
+    ])('refuses an order that is %s', async (status) => {
+      row!.status = status;
+
+      await expect(service.accept('order-1', 'seller-1')).rejects.toThrow(
+        `This order is already ${status}`,
+      );
+    });
+
+    it('returns 404 for an unknown order', async () => {
+      row = null;
+
+      await expect(service.accept('nope', 'seller-1')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
   });
 
   it('sends nothing when the order is refused', async () => {
@@ -308,12 +626,22 @@ describe('OrderService', () => {
   it.each(['buyer-1', 'seller-1'])('lets %s update the order', async (user) => {
     const result = await service.update(
       'order-1',
-      { status: OrderStatus.COMPLETED },
+      { metadata: 'Gate 2' },
       user,
     );
 
-    expect(result.data).toMatchObject({ status: OrderStatus.COMPLETED });
+    expect(result.data).toMatchObject({ metadata: 'Gate 2' });
   });
+
+  it.each([OrderStatus.ACCEPTED, OrderStatus.COMPLETED])(
+    "can't be updated to %s",
+    async (status) => {
+      await expect(
+        service.update('order-1', { status }, 'seller-1'),
+      ).rejects.toThrow(BadRequestException);
+      expect(repo.save).not.toHaveBeenCalled();
+    },
+  );
 
   it('refuses anyone else', async () => {
     await expect(
@@ -380,9 +708,10 @@ describe('OrderService', () => {
   });
 
   describe('cancel and complete', () => {
-    // The pending order is for 2 of the product's 3 units
+    // The accepted order is for 2 of the product's 3 units
     beforeEach(() => {
       row!.quantity = 2;
+      row!.status = OrderStatus.ACCEPTED;
     });
 
     it('cancelling leaves the stock alone', async () => {
@@ -449,7 +778,7 @@ describe('OrderService', () => {
     });
 
     it('creates a pending review for each side when completed', async () => {
-      await service.complete('order-1', 'buyer-1');
+      await complete();
 
       const { insert } = repo.manager as { insert: jest.Mock };
       expect(insert).toHaveBeenCalledWith(PendingReview, [
@@ -507,14 +836,14 @@ describe('OrderService', () => {
     });
 
     it('records when an order was completed', async () => {
-      await service.complete('order-1', 'buyer-1');
+      await complete();
 
       expect(row).toMatchObject({ completedAt: expect.any(Date) as Date });
       expect(row!.cancelledBy).toBeUndefined();
     });
 
     it('completing takes the units and keeps the rest on sale', async () => {
-      const result = await service.complete('order-1', 'seller-1');
+      const result = await complete();
 
       expect(result.data).toMatchObject({ status: OrderStatus.COMPLETED });
       expect(product).toMatchObject({
@@ -527,14 +856,14 @@ describe('OrderService', () => {
           status: OrderStatus.COMPLETED,
         }),
         'completed',
-        'seller-1',
+        'buyer-1',
       );
     });
 
     it('completing the order for the last units marks the product out of stock', async () => {
       row!.quantity = 3;
 
-      await service.complete('order-1', 'seller-1');
+      await complete();
 
       expect(product).toMatchObject({
         quantity: 0,
@@ -545,9 +874,7 @@ describe('OrderService', () => {
     it('refuses to complete when there are fewer units left than ordered', async () => {
       product!.quantity = 1;
 
-      await expect(service.complete('order-1', 'seller-1')).rejects.toThrow(
-        'Only 1 of this product left',
-      );
+      await expect(complete()).rejects.toThrow('Only 1 of this product left');
       expect(product!.quantity).toBe(1);
       expect(gateway.notify).not.toHaveBeenCalled();
     });
@@ -558,24 +885,44 @@ describe('OrderService', () => {
         status: ProductStatus.OUT_OF_STOCK,
       });
 
-      await expect(service.complete('order-1', 'seller-1')).rejects.toThrow(
+      await expect(complete()).rejects.toThrow(
         'This product is no longer available',
       );
     });
 
-    it("doesn't let pending orders take more units than there are", async () => {
-      await service.complete('order-1', 'seller-1');
+    it("doesn't let accepted orders take more units than there are", async () => {
+      await complete();
 
-      // Another pending order for 2 units, while only 1 is left
-      row = { ...row!, id: 'order-2', status: OrderStatus.PENDING };
+      // Another accepted order for 2 units, while only 1 is left
+      row = { ...row!, id: 'order-2', status: OrderStatus.ACCEPTED };
 
-      await expect(service.complete('order-2', 'seller-1')).rejects.toThrow(
+      await expect(complete('order-2')).rejects.toThrow(
         'Only 1 of this product left',
       );
       expect(product!.quantity).toBe(1);
     });
 
-    it('refuses an order that is no longer pending', async () => {
+    it('refuses to complete before the seller accepts', async () => {
+      row!.status = OrderStatus.PENDING;
+
+      await expect(complete()).rejects.toThrow(
+        "The seller hasn't accepted this order yet",
+      );
+      expect(product!.quantity).toBe(3);
+    });
+
+    it.each(['buyer-1', 'seller-1'])(
+      'lets %s cancel before the seller accepts',
+      async (user) => {
+        row!.status = OrderStatus.PENDING;
+
+        await service.cancel('order-1', user);
+
+        expect(row!.status).toBe(OrderStatus.CANCELLED);
+      },
+    );
+
+    it('refuses an order that is already closed', async () => {
       row!.status = OrderStatus.COMPLETED;
 
       await expect(service.cancel('order-1', 'buyer-1')).rejects.toThrow(
@@ -587,15 +934,15 @@ describe('OrderService', () => {
     it('lets only one of a cancel and a complete go through', async () => {
       const results = await Promise.allSettled([
         service.cancel('order-1', 'buyer-1'),
-        service.complete('order-1', 'seller-1'),
+        complete(),
       ]);
 
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(product!.quantity).toBe(3);
     });
 
-    it('refuses anyone but the buyer or seller', async () => {
-      await expect(service.complete('order-1', 'other')).rejects.toThrow(
+    it('lets only the buyer complete', async () => {
+      await expect(complete('order-1', 'other')).rejects.toThrow(
         ForbiddenException,
       );
       expect(product!.quantity).toBe(3);

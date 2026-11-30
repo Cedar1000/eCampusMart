@@ -12,6 +12,7 @@ import {
   IsEnum,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { UpdateDeliveryDurationDto } from 'src/common/delivery-duration/delivery-duration.dto';
 import { MessageIndentity, MessageType } from '../entities/message.entity';
 
 const isOffer = (dto: CreateChatDto) => dto.type === MessageType.OFFER;
@@ -42,7 +43,9 @@ class ChatMediaDto {
   type?: string;
 }
 
-export class CreateChatDto {
+// The delivery duration is only saved on offers: leave out both fields to use
+// the product's
+export class CreateChatDto extends UpdateDeliveryDurationDto {
   @IsOptional()
   @IsUUID()
   conversationId: string;

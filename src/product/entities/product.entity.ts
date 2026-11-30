@@ -11,6 +11,7 @@ import { randomInt } from 'crypto';
 import slugify from 'slugify';
 
 import { BaseEntity } from 'src/common/base.entity';
+import { DeliveryDurationUnit } from 'src/common/delivery-duration/delivery-duration';
 import { ProductStore } from 'src/product-store/entities/product-store.entity';
 import { ProductImage } from './product-image.entity';
 import { ProductStatus } from '../enums/product-status.enum';
@@ -81,6 +82,13 @@ export class Product extends BaseEntity {
     nullable: true,
   })
   condition: ProductCondition;
+
+  // Null on products created before delivery durations were added
+  @Column({ type: 'int', nullable: true })
+  deliveryDuration?: number | null;
+
+  @Column({ type: 'enum', enum: DeliveryDurationUnit, nullable: true })
+  deliveryDurationUnit?: DeliveryDurationUnit | null;
 
   @ManyToOne(() => ProductCategory, (category) => category.products)
   category: ProductCategory;

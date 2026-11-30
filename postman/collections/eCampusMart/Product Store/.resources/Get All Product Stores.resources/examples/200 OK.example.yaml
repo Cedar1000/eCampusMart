@@ -11,9 +11,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "1383"
-    etag: W/"567-4kluwHiPNCsCRy8FtMXEUyjEImk"
-    date: Sat, 03 Oct 2026 09:52:02 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -42,7 +39,9 @@ response:
             "logo": "https://cdn.example.com/service-stores/sweet-crumbs/logo.png",
             "logoKey": "service-stores/sweet-crumbs/logo.png",
             "banner": "https://cdn.example.com/service-stores/sweet-crumbs/banner.png",
-            "bannerKey": "service-stores/sweet-crumbs/banner.png"
+            "bannerKey": "service-stores/sweet-crumbs/banner.png",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null
           },
           {
             "id": "16744f6a-cdf9-4922-acdc-a6bb8b72f261",
@@ -57,7 +56,9 @@ response:
             "logo": "https://cdn.example.com/service-stores/sweet-crumbs/logo.png",
             "logoKey": "service-stores/sweet-crumbs/logo.png",
             "banner": "https://cdn.example.com/service-stores/sweet-crumbs/banner.png",
-            "bannerKey": "service-stores/sweet-crumbs/banner.png"
+            "bannerKey": "service-stores/sweet-crumbs/banner.png",
+            "deliveryDuration": null,
+            "deliveryDurationUnit": null
           }
         ]
       }

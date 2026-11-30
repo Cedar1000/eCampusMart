@@ -1,5 +1,6 @@
 import { BeforeInsert, Column, Entity } from 'typeorm';
 import { BaseEntity } from 'src/common/base.entity';
+import { DeliveryDurationUnit } from 'src/common/delivery-duration/delivery-duration';
 
 export enum OfferStatus {
   PENDING = 'pending',
@@ -43,6 +44,13 @@ export class Offer extends BaseEntity {
 
   @Column({ type: 'enum', enum: OfferStatus, default: OfferStatus.PENDING })
   status: OfferStatus;
+
+  // Optional; used for the offer's order instead of the product's own
+  @Column({ type: 'int', nullable: true })
+  deliveryDuration?: number | null;
+
+  @Column({ type: 'enum', enum: DeliveryDurationUnit, nullable: true })
+  deliveryDurationUnit?: DeliveryDurationUnit | null;
 
   @Column({ type: 'text', nullable: true })
   metadata?: string;

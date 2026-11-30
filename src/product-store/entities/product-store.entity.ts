@@ -1,6 +1,7 @@
 import { Column, Entity, OneToMany } from 'typeorm';
 
 import { BaseEntity } from 'src/common/base.entity';
+import { DeliveryDurationUnit } from 'src/common/delivery-duration/delivery-duration';
 
 import { ProductStoreCategory } from 'src/product-store-category/entities/product-store-category.entity';
 
@@ -47,6 +48,13 @@ export class ProductStore extends BaseEntity {
 
   @Column({ nullable: true })
   bannerKey?: string;
+
+  // Null on stores created before delivery durations were added
+  @Column({ type: 'int', nullable: true })
+  deliveryDuration?: number | null;
+
+  @Column({ type: 'enum', enum: DeliveryDurationUnit, nullable: true })
+  deliveryDurationUnit?: DeliveryDurationUnit | null;
 
   @OneToMany(() => ProductStoreCategory, (category) => category.store)
   categories?: ProductStoreCategory[];

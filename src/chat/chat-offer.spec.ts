@@ -1,5 +1,6 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 
+import { DeliveryDurationUnit } from 'src/common/delivery-duration/delivery-duration';
 import { Offer, OfferSellerType } from 'src/offer/entities/offer.entity';
 import { Product } from 'src/product/entities/product.entity';
 import { ProductStatus } from 'src/product/enums/product-status.enum';
@@ -106,6 +107,28 @@ describe('ChatService offers', () => {
       type: MessageType.OFFER,
       offer: { id: 'offer-1', amount: 5000.5, sellerId: SELLER },
     });
+  });
+
+  it('saves the delivery duration on the offer, not the message', async () => {
+    const duration = {
+      deliveryDuration: 5,
+      deliveryDurationUnit: DeliveryDurationUnit.DAYS,
+    };
+
+    const message = await send(duration);
+
+    expect(savedOffer()).toMatchObject(duration);
+    expect(message).toMatchObject({ offer: duration });
+    const row = saved.find(({ entity }) => entity === Message)?.row;
+    expect(row).not.toHaveProperty('deliveryDuration');
+    expect(row).not.toHaveProperty('deliveryDurationUnit');
+  });
+
+  it('sends an offer without a delivery duration', async () => {
+    await send();
+
+    expect(savedOffer()?.deliveryDuration).toBeUndefined();
+    expect(savedOffer()?.deliveryDurationUnit).toBeUndefined();
   });
 
   it('lets a store make an offer on its own product', async () => {

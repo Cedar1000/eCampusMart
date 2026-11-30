@@ -175,6 +175,7 @@ Send a message. The server saves it, sends it to the receiver if they are online
 | `content`        | string        | Yes      | Not empty; see [Message type](#message-type).                                           |
 | `type`           | string        | No       | `text` (default), `image`, `video`, `audio`, `file`, `system`, `voicenote` or `offer`.    |
 | `amount`         | number        | Offers   | The price offered, in naira. See [Making an offer](#making-an-offer).                   |
+| `deliveryDuration`, `deliveryDurationUnit` | number, string | No | Only saved on offers. See [Making an offer](#making-an-offer). |
 | `conversationId` | UUID          | No       | Leave out for a new chat; the server finds or creates the conversation between the two.  |
 | `productId`      | UUID          | No       | The product this message is about.                                                      |
 | `serviceId`      | UUID          | No       | The service this message is about.                                                      |
@@ -267,6 +268,8 @@ A seller makes an offer on their product to a buyer by sending a `new-message` w
 | `receiverId`     | Yes      | The buyer the offer is for.                                                               |
 | `productId`      | Yes      | The product the offer is for.                                                             |
 | `amount`         | Yes      | Naira, greater than 0, at most 2 decimal places, up to `21000000`.                        |
+| `deliveryDuration` | No     | `24`, `48` or `72` for hours; any whole number from 1 for days. Send it with `deliveryDurationUnit`, or leave out both (don't send `null`). |
+| `deliveryDurationUnit` | No | `"hours"` or `"days"`.                                                                   |
 | `content`        | No       | An optional note, such as "Would you take this?".                                         |
 | `conversationId` | No       | Leave out for a new chat.                                                                 |
 
@@ -279,6 +282,8 @@ const message = await socket.timeout(10_000).emitWithAck('new-message', {
   receiverId: '48c03f11-8cf5-4249-b1fe-304e3197f9bd',
   productId: 'c3a9e1f2-6b7d-4c8e-9f01-23456789abcd',
   amount: 120000,
+  deliveryDuration: 3,
+  deliveryDurationUnit: 'days',
 });
 ```
 
@@ -299,13 +304,15 @@ The acknowledgement and the receiver's `new-message` event are the usual [`Messa
     "sellerType": "user",
     "productId": "c3a9e1f2-6b7d-4c8e-9f01-23456789abcd",
     "amount": 120000,
+    "deliveryDuration": 3,
+    "deliveryDurationUnit": "days",
     "status": "pending",
     "expiresAt": "2026-11-03T09:14:03.512Z"
   }
 }
 ```
 
-`offer.amount` is in naira. An offer expires 24 hours after it's made. `content` is `null` if you didn't send a note, so render offer messages from `offer`, not `content`.
+`offer.amount` is in naira. An offer expires 24 hours after it's made, whatever its delivery duration. Both delivery fields are `null` if the offer has no duration; its order then uses the product's. `content` is `null` if you didn't send a note, so render offer messages from `offer`, not `content`.
 
 **Loading history:** messages from [List messages in a conversation](#list-messages-in-a-conversation) carry the same `offer` object, with its current `status`.
 
@@ -320,7 +327,7 @@ An offer is refused with an [`exception`](#socket-errors) if the product doesn't
 | `PATCH /offer/{id}/cancel` | the seller: the selling user, or the owner of the selling store | `cancelled` |
 
 - **Errors:** `403` for anyone else, and `400` once the offer is no longer pending ("This offer is already accepted") or is past its 24 hours (it's then marked `expired`).
-- **Accepting places an order:** one unit of the product at the offer's amount, the same as `POST /orders` with `quantity: 1`. The order's 48 hours to meet and complete it start at acceptance. The response's `data.order` is the new order, with its `qrCode`. The product's stock only goes down when the order is completed. If the product is no longer available, the request gets a `409` and the offer stays `pending`.
+- **Accepting places an order:** one unit of the product at the offer's amount, the same as `POST /orders` with `quantity: 1`. The response's `data.order` is the new order, which is `pending` with no `expiresAt` or `qrCode`. Both are set when the seller accepts the order with `PATCH /orders/{id}/accept`. `expiresAt` is that time plus the order's delivery duration. The order's `deliveryDuration` and `deliveryDurationUnit` are saved when it's created: the offer's, or the product's (then its store's) if the offer has none. If none of them has one, the order has none either, and the seller must set one before accepting. The product's stock only goes down when the order is completed. If the product is no longer available, the request gets a `409` and the offer stays `pending`.
 
 Every change is sent to both sides as [`offer-updated`](#offer-updated), so offer cards update without reopening the chat.
 
@@ -530,6 +537,8 @@ An offer you're the buyer or seller of changed status: `accepted`, `rejected`, `
     "buyerId": "48c03f11-8cf5-4249-b1fe-304e3197f9bd",
     "productId": "8fe7a3f2-4faa-4cd3-ad4c-25b7a15014fd",
     "amount": 5000,
+    "deliveryDuration": null,
+    "deliveryDurationUnit": null,
     "status": "accepted",
     "metadata": null,
     "expiresAt": "2026-11-06T10:15:00.000Z",
@@ -553,7 +562,7 @@ You also get it for your own actions. It's only sent while you're connected; [Li
 
 ### `order-updated`
 
-An order you're the seller or buyer of was placed, cancelled, completed or expired. Orders for a store's products reach the store's owner. `action` is one of `placed`, `cancelled`, `completed` or `expired`, and `order` is the order with `amount` in naira:
+An order you're the seller or buyer of was placed, accepted, cancelled, completed or expired. Orders for a store's products reach the store's owner. `action` is one of `placed`, `accepted`, `cancelled`, `completed` or `expired`, and `order` is the order with `amount` in naira. A new order has no `expiresAt` or `qrCode` until the seller accepts it. The `accepted` event has `expiresAt` but not `qrCode`; the seller gets that from the accept response or `GET /orders/seller`:
 
 ```json
 {
@@ -569,10 +578,12 @@ An order you're the seller or buyer of was placed, cancelled, completed or expir
     "offerId": null,
     "quantity": 1,
     "amount": 75000.5,
+    "deliveryDuration": 72,
+    "deliveryDurationUnit": "hours",
     "status": "pending",
-    "qrCode": "https://res.cloudinary.com/.../orders/102d83e3-....png",
+    "qrCode": null,
     "metadata": null,
-    "expiresAt": "2026-11-07T10:15:00.000Z",
+    "expiresAt": null,
     "createdAt": "2026-11-05T10:15:00.000Z",
     "updatedAt": "2026-11-05T10:15:00.000Z"
   }
@@ -971,6 +982,9 @@ interface Message {
     buyerId: string;
     productId: string;
     amount: number; // naira
+    // Both null if the offer has no duration
+    deliveryDuration: number | null;
+    deliveryDurationUnit: 'hours' | 'days' | null;
     status: 'pending' | 'accepted' | 'rejected' | 'cancelled' | 'expired' | 'expired-by-acceptance';
     metadata: string | null;
     expiresAt: string;
@@ -1019,6 +1033,9 @@ interface NewMessagePayload {
   content?: string;   // required unless type is 'offer'
   type?: MessageType; // defaults to 'text'
   amount?: number;    // naira; required when type is 'offer'
+  // Optional, for offers; send both or neither
+  deliveryDuration?: number; // hours: 24, 48 or 72; days: a whole number from 1
+  deliveryDurationUnit?: 'hours' | 'days';
   conversationId?: string;
   productId?: string;
   serviceId?: string;
@@ -1077,6 +1094,7 @@ A failed socket event emits `exception` on the same socket:
 | `conversationId` isn't a conversation between the sender and receiver     | `The conversation is not between the sender and receiver` |
 | `senderId` and `receiverId` are the same                                  | `You can't send a message to yourself`                    |
 | Offer without a valid `amount`                                            | `amount must be a positive number`                        |
+| Delivery duration in hours that isn't 24, 48 or 72                        | `deliveryDuration in hours must be one of: 24, 48, 72`    |
 | Offer on a product that doesn't exist                                     | `Product not found`                                       |
 | Offer from someone other than the product's seller                        | `Only the seller of this product can make an offer on it` |
 | Offer on a product that isn't `active`                                    | `This product is no longer available`                     |

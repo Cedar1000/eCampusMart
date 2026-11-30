@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as QRCode from 'qrcode';
@@ -22,8 +23,13 @@ import * as factory from 'utils/handlerFactory';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { Order, OrderParty } from './entities/order.entity';
-import { OrderStatus } from './enums/order-status.enum';
+import { OPEN_ORDER_STATUSES, OrderStatus } from './enums/order-status.enum';
 import { OrderGateway } from './order.gateway';
+import {
+  findDeliveryDuration,
+  getDeliveryDeadline,
+  getOrderDeliveryDuration,
+} from './order-delivery';
 import { takeStock } from './order-stock';
 
 // One review each way: the buyer reviews the seller, the seller the buyer. On
@@ -74,11 +80,16 @@ export class OrderService {
 
   // The seller, store and price come from the product, and the buyer is the
   // logged-in user. Placing an order leaves the product's stock alone: the
-  // units are only taken when it's completed. An accepted offer sets the amount
+  // units are only taken when it's completed. An accepted offer sets the amount,
+  // and the delivery duration if it has one (else it's the product's or store's).
+  // The order is pending, with no expiresAt or QR, until the seller accepts it
   async create(
     createOrderDto: CreateOrderDto,
     buyerId: string,
-    offer?: Pick<Offer, 'id' | 'amount'>,
+    offer?: Pick<
+      Offer,
+      'id' | 'amount' | 'deliveryDuration' | 'deliveryDurationUnit'
+    >,
   ) {
     const { productId, metadata, quantity = 1 } = createOrderDto;
 
@@ -92,6 +103,8 @@ export class OrderService {
         'price',
         'quantity',
         'status',
+        'deliveryDuration',
+        'deliveryDurationUnit',
       ],
     });
 
@@ -111,6 +124,12 @@ export class OrderService {
       );
     }
 
+    const duration = await findDeliveryDuration(
+      this.orderRepo.manager,
+      product,
+      offer,
+    );
+
     const created = await factory.createOne(this.orderRepo, {
       productId,
       buyerId,
@@ -123,19 +142,91 @@ export class OrderService {
       // read as a string)
       amount:
         offer?.amount ?? Math.round(Number(product.price) * 100) * quantity,
+      ...duration,
       metadata,
     });
 
     const order = created.data as Order;
+
+    await this.orderGateway.notify(order, 'placed', buyerId);
+
+    return { ...created, data: { ...order, amount: order.amount / 100 } };
+  }
+
+  // Only the seller can accept, and only while it's pending. This starts the
+  // delivery time: the order and its handover QR both expire at its end
+  async accept(id: string, userId: string) {
+    const order = await this.orderRepo.findOne({ where: { id } });
+
+    if (!order) throw new NotFoundException('No resource with that ID');
+
+    if (order.sellerId !== userId) {
+      throw new ForbiddenException('Only the seller can accept this order');
+    }
+
+    if (order.status !== OrderStatus.PENDING) {
+      throw new BadRequestException(`This order is already ${order.status}`);
+    }
+
+    const acceptedAt = new Date();
+    const duration = await getOrderDeliveryDuration(
+      this.orderRepo.manager,
+      order,
+    );
+    const expiresAt = getDeliveryDeadline(duration, acceptedAt);
+
+    // Made first: an accepted order can't be completed without its QR, so if
+    // this fails the order stays pending and the seller can try again
+    const qrCode = await this.createHandoverQr(order, expiresAt);
+
+    const changes = {
+      status: OrderStatus.ACCEPTED,
+      acceptedAt,
+      ...duration,
+      expiresAt,
+      qrCode,
+    };
+
+    // Conditional, so an order cancelled meanwhile can't be accepted
+    const accepted = await this.orderRepo.manager
+      .createQueryBuilder()
+      .update(Order)
+      .set(changes)
+      .where('id = :id AND status = :pending', {
+        id,
+        pending: OrderStatus.PENDING,
+      })
+      .execute();
+
+    if (!accepted.affected) {
+      throw new ConflictException('This order is no longer pending');
+    }
+
+    const data = { ...order, ...changes };
+
+    // Both sides get this event, but only the seller may see the QR
+    const { qrCode: _qrCode, ...sharedOrder } = data;
+    await this.orderGateway.notify(sharedOrder, 'accepted', userId);
+
+    return {
+      status: 'success',
+      message: 'update successful!',
+      data: { ...data, amount: Number(data.amount) / 100 },
+    };
+  }
+
+  // The seller shows this QR at handover and the buyer scans it to complete
+  private async createHandoverQr(order: Order, expiresAt: Date) {
     try {
       const handoverToken = jwt.sign(
         {
           orderId: order.id,
           sellerId: order.sellerId,
           purpose: 'order-handover',
+          exp: Math.floor(expiresAt.getTime() / 1000),
         },
         process.env.JWT_SECRET as string,
-        { algorithm: 'HS256', expiresIn: '48h' },
+        { algorithm: 'HS256' },
       );
 
       console.log({ handoverToken });
@@ -144,17 +235,14 @@ export class OrderService {
         width: 512,
         margin: 2,
       });
-      order.qrCode = await uploadToCloudinary(image, 'orders', order.id);
-      await this.orderRepo.update(order.id, { qrCode: order.qrCode });
+
+      return await uploadToCloudinary(image, 'orders', order.id);
     } catch (error) {
       this.logger.error(`QR code for order ${order.id} failed`, error);
+      throw new ServiceUnavailableException(
+        "Couldn't create the handover QR code, please try again",
+      );
     }
-
-    await this.orderGateway.notify(order, 'placed', buyerId);
-
-    // The buyer placed this order; only the seller's order screen gets the QR.
-    const { qrCode: _qrCode, ...buyerOrder } = order;
-    return { ...created, data: { ...buyerOrder, amount: order.amount / 100 } };
   }
 
   // Leaves out the orders this side deleted (see remove)
@@ -202,6 +290,10 @@ export class OrderService {
       );
     }
 
+    if (updateOrderDto.status === OrderStatus.ACCEPTED) {
+      throw new BadRequestException('Use the accept endpoint for this order');
+    }
+
     return await factory.updateOne(this.orderRepo, id, updateOrderDto);
   }
 
@@ -246,7 +338,8 @@ export class OrderService {
     return await this.close(id, userId, OrderStatus.COMPLETED);
   }
 
-  // Only the order's buyer or seller can close it, and only while it's pending
+  // Only the order's buyer or seller can close it. It can be cancelled while
+  // it's pending or accepted, but only completed once it's accepted
   private async close(
     id: string,
     userId: string,
@@ -259,6 +352,15 @@ export class OrderService {
 
       if (order.buyerId !== userId && order.sellerId !== userId) {
         throw new ForbiddenException('This order is not yours');
+      }
+
+      if (
+        status === OrderStatus.COMPLETED &&
+        order.status === OrderStatus.PENDING
+      ) {
+        throw new BadRequestException(
+          "The seller hasn't accepted this order yet",
+        );
       }
 
       const now = new Date();
@@ -281,9 +383,12 @@ export class OrderService {
         .createQueryBuilder()
         .update(Order)
         .set(changes)
-        .where('id = :id AND status = :pending', {
+        .where('id = :id AND status IN (:...from)', {
           id,
-          pending: OrderStatus.PENDING,
+          from:
+            status === OrderStatus.COMPLETED
+              ? [OrderStatus.ACCEPTED]
+              : OPEN_ORDER_STATUSES,
         })
         .execute();
 

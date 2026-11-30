@@ -60,6 +60,12 @@ export class OrderController {
     return this.orderService.findAll(query, 'buyer', user.id);
   }
 
+  // The seller only; starts the delivery time
+  @Patch(':id/accept')
+  accept(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.orderService.accept(id, user.id);
+  }
+
   @Patch(':id/cancel')
   cancel(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
     return this.orderService.cancel(id, user.id);

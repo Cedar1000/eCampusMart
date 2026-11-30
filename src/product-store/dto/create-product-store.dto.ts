@@ -1,6 +1,8 @@
 import { IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
+import { DeliveryDurationDto } from 'src/common/delivery-duration/delivery-duration.dto';
 
-export class CreateProductStoreDto {
+// Products uploaded to the store inherit its delivery duration
+export class CreateProductStoreDto extends DeliveryDurationDto {
   @IsOptional()
   @IsUUID()
   userId?: string;

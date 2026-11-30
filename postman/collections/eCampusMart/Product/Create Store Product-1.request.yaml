@@ -1,5 +1,7 @@
 $kind: http-request
 name: Create Store Product
+description: |-
+  Creates a product in your store. storeId is required. Leave out categoryId, deliveryDuration and deliveryDurationUnit: the product takes them from the store, replacing any you send. 400 if the store has no delivery duration; set one with Update Product Store first. No listing fee is charged when this fails.
 url: "{{URL}}/products/create-store-product"
 method: POST
 body:

@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{URL}}/products/7b9bf9c9-48e4-42f5-9004-4b4501f197cc"
+  method: PATCH
+  body:
+    type: json
+    content: |-
+      {
+          "deliveryDurationUnit": "hours"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    content-type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": [
+          "deliveryDuration in hours must be one of: 24, 48, 72"
+        ],
+        "error": "Bad Request",
+        "statusCode": 400
+      }
+order: 4000

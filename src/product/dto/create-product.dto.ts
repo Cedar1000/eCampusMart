@@ -7,7 +7,13 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Validate,
+  ValidateIf,
 } from 'class-validator';
+import {
+  DeliveryDurationUnit,
+  IsDeliveryDuration,
+} from 'src/common/delivery-duration/delivery-duration';
 import { ProductCondition } from '../enums/product-condition.enum';
 
 import { Transform } from 'class-transformer';
@@ -63,6 +69,15 @@ export class CreateProductDto {
   @IsOptional()
   @IsEnum(ProductCondition)
   condition?: ProductCondition;
+
+  // Store products inherit the store's delivery duration instead
+  @ValidateIf((dto: CreateProductDto) => !dto.storeId)
+  @Validate(IsDeliveryDuration)
+  deliveryDuration?: number;
+
+  @ValidateIf((dto: CreateProductDto) => !dto.storeId)
+  @IsEnum(DeliveryDurationUnit)
+  deliveryDurationUnit?: DeliveryDurationUnit;
 
   @IsNotEmpty()
   @IsArray()

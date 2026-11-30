@@ -29,9 +29,6 @@ response:
   headers:
     x-powered-by: Express
     content-type: application/json; charset=utf-8
-    content-length: "929"
-    etag: W/"3a1-Iq+8cOLVLHd0pp+BgxZh80/5wi8"
-    date: Sat, 03 Oct 2026 12:51:39 GMT
     connection: keep-alive
     keep-alive: timeout=5
   body:
@@ -58,6 +55,8 @@ response:
           "listingId": "LST-W3YG-AA",
           "status": "active",
           "condition": "brand-new",
+          "deliveryDuration": 3,
+          "deliveryDurationUnit": "days",
           "images": [
             {
               "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1791031491/ECampusMart/laptop2_hnorjs.webp",

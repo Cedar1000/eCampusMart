@@ -15,7 +15,8 @@ import { ProductStore } from 'src/product-store/entities/product-store.entity';
 import { REDIS_CLIENT } from 'src/redis/constants/redis.constant';
 import { Order } from './entities/order.entity';
 
-export type OrderAction = 'placed' | 'cancelled' | 'completed' | 'expired';
+export type OrderAction =
+  'placed' | 'accepted' | 'cancelled' | 'completed' | 'expired';
 
 type NotifiedOrder = Pick<
   Order,
@@ -31,6 +32,7 @@ type NotifiedOrder = Pick<
 
 const PUSH_TITLES: Record<OrderAction, string> = {
   placed: 'New order',
+  accepted: 'Order accepted',
   cancelled: 'Order cancelled',
   completed: 'Order completed',
   expired: 'Order expired',
@@ -85,8 +87,8 @@ export class OrderGateway {
     }
   }
 
-  // Adds "New order", "Order completed" or "Order cancelled" to the list of
-  // whoever didn't make the change, e.g. "Adaeze cancelled ORD-2113 before
+  // Adds "New order", "Order accepted", "Order completed" or "Order cancelled"
+  // to the list of whoever didn't make the change, e.g. "Adaeze cancelled ORD-2113 before
   // handover." Expired orders are only pushed
   private async addNotification(
     order: NotifiedOrder,
@@ -100,6 +102,17 @@ export class OrderGateway {
         type: NotificationType.ORDER_PLACED,
         title: PUSH_TITLES.placed,
         body: `${buyerName} ordered ${item}`,
+        data: { orderId: order.id, productId: order.productId },
+      });
+      return;
+    }
+    if (action === 'accepted') {
+      const { item } = await this.describe(order);
+      await this.notificationService.create({
+        userId: order.buyerId,
+        type: NotificationType.ORDER_ACCEPTED,
+        title: PUSH_TITLES.accepted,
+        body: `Your order for ${item} was accepted`,
         data: { orderId: order.id, productId: order.productId },
       });
       return;
@@ -156,6 +169,7 @@ export class OrderGateway {
 
     const bodies: Record<OrderAction, string> = {
       placed: `${buyerName} ordered ${item}`,
+      accepted: `Your order for ${item} was accepted`,
       cancelled: `${canceller} cancelled the order for ${item}`,
       completed: `The order for ${item} is complete`,
       expired: `The order for ${item} expired before it was completed`,

@@ -12,6 +12,8 @@ request:
           "price": 65000,
           "quantity": 3,
           "condition": "brand-new", //fairly-used
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours",
           "images": [
               {
                   "key": "key-1",

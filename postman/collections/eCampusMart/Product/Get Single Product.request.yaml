@@ -1,4 +1,6 @@
 $kind: http-request
+description: |-
+  deliveryDuration and deliveryDurationUnit are null on products created before delivery durations were added.
 url: "{{URL}}/products/c4b46ada-ae8b-4e7a-97b3-bcfd770f8842"
 method: GET
 queryParams:
