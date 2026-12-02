@@ -24,9 +24,17 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import { Order, OrderParty } from './entities/order.entity';
 import { OPEN_ORDER_STATUSES, OrderStatus } from './enums/order-status.enum';
+import {
+  getHandoverCode,
+  HANDOVER_CODE_ATTEMPTS_PER_LOCK,
+  HANDOVER_CODE_LOCK_MS,
+  isHandoverCode,
+  MAX_HANDOVER_CODE_ATTEMPTS,
+} from './handover-code';
 import { OrderGateway } from './order.gateway';
 import {
   findDeliveryDuration,
+  getAcceptBy,
   getDeliveryDeadline,
   getOrderDeliveryDuration,
 } from './order-delivery';
@@ -82,7 +90,8 @@ export class OrderService {
   // logged-in user. Placing an order leaves the product's stock alone: the
   // units are only taken when it's completed. An accepted offer sets the amount,
   // and the delivery duration if it has one (else it's the product's or store's).
-  // The order is pending, with no expiresAt or QR, until the seller accepts it
+  // The order is pending, with no expiresAt or QR, until the seller accepts it,
+  // and expires if they haven't by acceptBy
   async create(
     createOrderDto: CreateOrderDto,
     buyerId: string,
@@ -143,6 +152,7 @@ export class OrderService {
       amount:
         offer?.amount ?? Math.round(Number(product.price) * 100) * quantity,
       ...duration,
+      acceptBy: getAcceptBy(new Date()),
       metadata,
     });
 
@@ -154,51 +164,88 @@ export class OrderService {
   }
 
   // Only the seller can accept, and only while it's pending. This starts the
-  // delivery time: the order and its handover QR both expire at its end
+  // delivery time: the order, its handover QR and its handover code all expire
+  // at its end
   async accept(id: string, userId: string) {
-    const order = await this.orderRepo.findOne({ where: { id } });
-
-    if (!order) throw new NotFoundException('No resource with that ID');
-
-    if (order.sellerId !== userId) {
-      throw new ForbiddenException('Only the seller can accept this order');
-    }
-
-    if (order.status !== OrderStatus.PENDING) {
-      throw new BadRequestException(`This order is already ${order.status}`);
-    }
+    const order = await this.findPendingForSeller(id, userId, 'accept');
 
     const acceptedAt = new Date();
+
+    // The hourly sweep may not have expired the order yet
+    if (order.acceptBy && order.acceptBy <= acceptedAt) {
+      throw new BadRequestException('The time to accept this order has passed');
+    }
+
     const duration = await getOrderDeliveryDuration(
       this.orderRepo.manager,
       order,
     );
     const expiresAt = getDeliveryDeadline(duration, acceptedAt);
 
-    // Made first: an accepted order can't be completed without its QR, so if
-    // this fails the order stays pending and the seller can try again
+    // Made first, so if this fails the order stays pending and the seller can
+    // try again
     const qrCode = await this.createHandoverQr(order, expiresAt);
 
-    const changes = {
+    // The handover code is left out: only the buyer may see it (see findAll)
+    return await this.answer(order, 'accepted', {
       status: OrderStatus.ACCEPTED,
       acceptedAt,
       ...duration,
       expiresAt,
       qrCode,
-    };
+    });
+  }
 
-    // Conditional, so an order cancelled meanwhile can't be accepted
-    const accepted = await this.orderRepo.manager
+  // Only the seller can decline, and only while it's pending; after accepting
+  // they can cancel instead. The product's stock was never taken
+  async decline(id: string, userId: string) {
+    const order = await this.findPendingForSeller(id, userId, 'decline');
+
+    return await this.answer(order, 'declined', {
+      status: OrderStatus.DECLINED,
+      declinedAt: new Date(),
+    });
+  }
+
+  private async findPendingForSeller(
+    id: string,
+    userId: string,
+    action: 'accept' | 'decline',
+  ) {
+    const order = await this.orderRepo.findOne({ where: { id } });
+
+    if (!order) throw new NotFoundException('No resource with that ID');
+
+    if (order.sellerId !== userId) {
+      throw new ForbiddenException(`Only the seller can ${action} this order`);
+    }
+
+    if (order.status !== OrderStatus.PENDING) {
+      throw new BadRequestException(`This order is already ${order.status}`);
+    }
+
+    return order;
+  }
+
+  // Saves the seller's answer to a pending order, tells both sides and returns
+  // the order in naira
+  private async answer(
+    order: Order,
+    action: 'accepted' | 'declined',
+    changes: Partial<Order>,
+  ) {
+    // Conditional, so an order cancelled or answered meanwhile isn't changed
+    const answered = await this.orderRepo.manager
       .createQueryBuilder()
       .update(Order)
       .set(changes)
       .where('id = :id AND status = :pending', {
-        id,
+        id: order.id,
         pending: OrderStatus.PENDING,
       })
       .execute();
 
-    if (!accepted.affected) {
+    if (!answered.affected) {
       throw new ConflictException('This order is no longer pending');
     }
 
@@ -206,7 +253,7 @@ export class OrderService {
 
     // Both sides get this event, but only the seller may see the QR
     const { qrCode: _qrCode, ...sharedOrder } = data;
-    await this.orderGateway.notify(sharedOrder, 'accepted', userId);
+    await this.orderGateway.notify(sharedOrder, action, order.sellerId);
 
     return {
       status: 'success',
@@ -245,7 +292,8 @@ export class OrderService {
     }
   }
 
-  // Leaves out the orders this side deleted (see remove)
+  // Leaves out the orders this side deleted (see remove). Only the seller gets
+  // the QR, and only the buyer the handover code, while the order is accepted
   async findAll(query: IQuery, side: OrderParty, userId: string) {
     const result = await factory.getAll(
       this.orderRepo,
@@ -258,8 +306,11 @@ export class OrderService {
     if (side === 'buyer') {
       return {
         ...result,
-        data: (result.data as Order[]).map(
-          ({ qrCode: _qrCode, ...order }) => order,
+        data: (result.data as Order[]).map(({ qrCode: _qrCode, ...order }) =>
+          // `fields` can leave out either of these
+          order.id && order.status === OrderStatus.ACCEPTED
+            ? { ...order, handoverCode: getHandoverCode(order.id) }
+            : order,
         ),
       };
     }
@@ -286,12 +337,17 @@ export class OrderService {
 
     if (updateOrderDto.status === OrderStatus.COMPLETED) {
       throw new BadRequestException(
-        'Use the handover QR to complete this order',
+        'Use the handover QR or code to complete this order',
       );
     }
 
-    if (updateOrderDto.status === OrderStatus.ACCEPTED) {
-      throw new BadRequestException('Use the accept endpoint for this order');
+    if (
+      updateOrderDto.status === OrderStatus.ACCEPTED ||
+      updateOrderDto.status === OrderStatus.DECLINED
+    ) {
+      throw new BadRequestException(
+        'Use the accept or decline endpoint for this order',
+      );
     }
 
     return await factory.updateOne(this.orderRepo, id, updateOrderDto);
@@ -336,6 +392,128 @@ export class OrderService {
     }
 
     return await this.close(id, userId, OrderStatus.COMPLETED);
+  }
+
+  // For when the seller sends a rider: the buyer gives the rider their code once
+  // they have the item, and the rider passes it on to the seller. Only the
+  // seller can submit it
+  async completeWithCode(id: string, userId: string, code: string) {
+    const order = await this.orderRepo.findOne({
+      where: { id },
+      select: [
+        'id',
+        'sellerId',
+        'status',
+        'expiresAt',
+        'handoverCodeAttempts',
+        'handoverCodeLockedUntil',
+      ],
+    });
+
+    if (!order) throw new NotFoundException('No resource with that ID');
+
+    if (userId !== order.sellerId) {
+      throw new ForbiddenException(
+        'Only the seller can submit the handover code',
+      );
+    }
+
+    if (order.status === OrderStatus.PENDING) {
+      throw new BadRequestException(
+        "The seller hasn't accepted this order yet",
+      );
+    }
+
+    if (order.status !== OrderStatus.ACCEPTED) {
+      throw new BadRequestException(`This order is already ${order.status}`);
+    }
+
+    // The hourly sweep may not have expired the order yet
+    if (!order.expiresAt || order.expiresAt <= new Date()) {
+      throw new BadRequestException('This handover code has expired');
+    }
+
+    await this.checkHandoverCode(order, code);
+
+    return await this.close(id, userId, OrderStatus.COMPLETED);
+  }
+
+  private async checkHandoverCode(
+    order: Pick<
+      Order,
+      'id' | 'handoverCodeAttempts' | 'handoverCodeLockedUntil'
+    >,
+    code: string,
+  ) {
+    const { id, handoverCodeAttempts: used } = order;
+    const now = new Date();
+
+    if (used >= MAX_HANDOVER_CODE_ATTEMPTS) throw this.handoverCodeLocked(null);
+
+    if (order.handoverCodeLockedUntil && order.handoverCodeLockedUntil > now) {
+      throw this.handoverCodeLocked(order.handoverCodeLockedUntil);
+    }
+
+    const attempts = used + 1;
+    const isLast = attempts === MAX_HANDOVER_CODE_ATTEMPTS;
+    const locks = attempts % HANDOVER_CODE_ATTEMPTS_PER_LOCK === 0;
+    const lockedUntil =
+      locks && !isLast ? new Date(now.getTime() + HANDOVER_CODE_LOCK_MS) : null;
+
+    // Counted before the code is checked, and only if no other attempt has been
+    // counted since, so codes sent at the same time can't get past the limit
+    const counted = await this.orderRepo.update(
+      { id, handoverCodeAttempts: used },
+      { handoverCodeAttempts: attempts, handoverCodeLockedUntil: lockedUntil },
+    );
+
+    if (!counted.affected) {
+      throw new ConflictException(
+        'Another code is being checked, please try again',
+      );
+    }
+
+    if (isHandoverCode(id, code)) {
+      // So the right code can be retried if completing fails, e.g. on stock
+      await this.orderRepo.update(id, {
+        handoverCodeAttempts: used,
+        handoverCodeLockedUntil: null,
+      });
+      return;
+    }
+
+    if (locks) throw this.handoverCodeLocked(lockedUntil);
+
+    const left =
+      HANDOVER_CODE_ATTEMPTS_PER_LOCK -
+      (attempts % HANDOVER_CODE_ATTEMPTS_PER_LOCK);
+    throw new BadRequestException(
+      `Incorrect handover code. ${left} ${left === 1 ? 'attempt' : 'attempts'} left`,
+    );
+  }
+
+  // The same details as a locked transaction PIN, or null ones once the code
+  // can't be used again
+  private handoverCodeLocked(lockedUntil: Date | null) {
+    if (!lockedUntil) {
+      return new ForbiddenException({
+        message:
+          "Too many incorrect codes. This order's code can't be used anymore, so ask the buyer to scan your QR.",
+        lockedUntil: null,
+        remainingSeconds: null,
+      });
+    }
+
+    const remainingSeconds = Math.ceil(
+      (lockedUntil.getTime() - Date.now()) / 1000,
+    );
+    const minutes = Math.max(1, Math.ceil(remainingSeconds / 60));
+
+    return new ForbiddenException({
+      message: `Too many incorrect codes. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, or ask the buyer to scan your QR.`,
+      lockedUntil: lockedUntil.toISOString(),
+      remainingSeconds,
+    });
   }
 
   // Only the order's buyer or seller can close it. It can be cancelled while

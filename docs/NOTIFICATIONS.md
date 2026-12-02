@@ -95,12 +95,12 @@ Sent when a `new-message` is saved and the receiver isn't connected, so the mess
 
 ### `order-updated`
 
-An order was placed, accepted, cancelled, completed or expired. It goes to the buyer and the seller, except whoever made the change; an expiry goes to both. It's the same moment as the `order-updated` socket event.
+An order was placed, accepted, declined, cancelled, completed or expired. It goes to the buyer and the seller, except whoever made the change; an expiry goes to both. It's the same moment as the `order-updated` socket event.
 
 | Field             | Meaning                                                                                      |
 | ----------------- | -------------------------------------------------------------------------------------------- |
 | `orderId`         | The order                                                                                    |
-| `action`          | `placed`, `accepted`, `cancelled`, `completed` or `expired`                                              |
+| `action`          | `placed`, `accepted`, `declined`, `cancelled`, `completed` or `expired`                                              |
 | `cancelledBy`     | Only for `cancelled`: who cancelled, a user id or (for a store order's owner) the store's id |
 | `cancelledByRole` | Only for `cancelled`: `buyer` or `seller`                                                    |
 
@@ -232,7 +232,8 @@ Show `title` and `body`, with `createdAt` as the time. Use `type` and `data` to 
 | `offer-accepted`       | The buyer accepts                                          | The seller (a store's owner, for a store's offer) | `offerId`, `orderId`, `productId`, `conversationId`                | "Offer accepted", "₦6,000 · … · order ORD-2113 created"                                         |
 | `order-placed`         | Someone orders the seller's item                           | The seller (a store's owner, for a store's item)  | `orderId`, `productId`                                             | "New order", "Ada Obi ordered 2 × iphone 12"                                                    |
 | `order-accepted`       | The seller accepts an order                                | The buyer                                         | `orderId`, `productId`                                             | "Order accepted", "Your order for iphone 12 was accepted"                                       |
-| `order-completed`      | An order is completed                                      | The other party                                   | `orderId`, `productId`                                             | "Order completed", "Adaeze scanned your code, order ORD-2113 is complete."                      |
+| `order-declined`       | The seller declines an order                               | The buyer                                         | `orderId`, `productId`                                             | "Order declined", "Your order for iphone 12 was declined"                                       |
+| `order-completed`      | An order is completed                                      | The other party                                   | `orderId`, `productId`                                             | "Order completed", "Adaeze entered your code, order ORD-2113 is complete."                      |
 | `order-cancelled`      | An order is cancelled                                      | The other party                                   | `orderId`, `productId`                                             | "Order cancelled", "Adaeze cancelled ORD-2113 before handover."                                 |
 | `review-received`      | Someone reviews the user or their store                    | The reviewed user, or the store's owner           | `orderId` (`null` for a service store), `stars`; from `POST /review` also `reviewId`, `receiverId`, `receiverType`; from the older order rating, `ratingId` | "New review", "Ada rated you 5 stars"                                                           |
 | `wallet-funded`        | A top-up is credited                                       | The wallet owner                                  | `reference`, `amount`                                              | "Wallet funded", "Paystack confirmed your ₦5,000 top-up. It's ready to spend."                  |

@@ -4,13 +4,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { Order } from './entities/order.entity';
-import { OPEN_ORDER_STATUSES, OrderStatus } from './enums/order-status.enum';
+import { OrderStatus } from './enums/order-status.enum';
+import { ACCEPT_WITHIN_HOURS } from './order-delivery';
 import { OrderGateway } from './order.gateway';
 
-// Accepted orders past their expiresAt become expired. Their units were never
-// taken from the product, so it's left alone. New pending orders have no
-// expiresAt, so they wait for the seller; ones placed when it was set at
-// creation still expire
+// Accepted orders past their expiresAt become expired, and so do pending ones
+// the seller hasn't accepted by their acceptBy. Orders without an acceptBy, from
+// before it was added, get the same time from when they were placed. Units are
+// only taken on completion, so the products are left alone
 @Injectable()
 export class OrderExpirySweep {
   private readonly logger = new Logger(OrderExpirySweep.name);
@@ -29,9 +30,10 @@ export class OrderExpirySweep {
         .createQueryBuilder()
         .update(Order)
         .set({ status: OrderStatus.EXPIRED, expiredAt: () => 'now()' })
-        .where('status IN (:...open) AND "expiresAt" < now()', {
-          open: OPEN_ORDER_STATUSES,
-        })
+        .where(
+          `(status = :accepted AND "expiresAt" < now()) OR (status = :pending AND COALESCE("acceptBy", "createdAt" + interval '${ACCEPT_WITHIN_HOURS} hours') < now())`,
+          { accepted: OrderStatus.ACCEPTED, pending: OrderStatus.PENDING },
+        )
         .returning('*')
         .execute();
 

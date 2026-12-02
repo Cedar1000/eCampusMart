@@ -66,18 +66,27 @@ export class OrderController {
     return this.orderService.accept(id, user.id);
   }
 
+  // The seller only, instead of accepting
+  @Patch(':id/decline')
+  decline(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.orderService.decline(id, user.id);
+  }
+
   @Patch(':id/cancel')
   cancel(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
     return this.orderService.cancel(id, user.id);
   }
 
+  // The buyer with the seller's QR, or the seller with the buyer's code
   @Patch(':id/complete')
   complete(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() payload: CompleteOrderDto,
     @CurrentUser() user: User,
   ) {
-    return this.orderService.complete(id, user.id, payload.token);
+    return payload.token
+      ? this.orderService.complete(id, user.id, payload.token)
+      : this.orderService.completeWithCode(id, user.id, payload.code!);
   }
 
   // Only an expired order, and only from the caller's own list
