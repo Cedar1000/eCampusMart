@@ -77,7 +77,7 @@ export class OrderController {
     return this.orderService.cancel(id, user.id);
   }
 
-  // The buyer with the seller's QR, or the seller with the buyer's code
+  // The buyer completes with the seller's QR token or handover code
   @Patch(':id/complete')
   complete(
     @Param('id', ParseUUIDPipe) id: string,

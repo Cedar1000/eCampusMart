@@ -186,14 +186,20 @@ export class OrderService {
     // try again
     const qrCode = await this.createHandoverQr(order, expiresAt);
 
-    // The handover code is left out: only the buyer may see it (see findAll)
-    return await this.answer(order, 'accepted', {
+    const answered = await this.answer(order, 'accepted', {
       status: OrderStatus.ACCEPTED,
       acceptedAt,
       ...duration,
       expiresAt,
       qrCode,
     });
+
+    // Only the seller gets the code, like the QR, so it's not in the event
+    // answer sends both sides
+    return {
+      ...answered,
+      data: { ...answered.data, handoverCode: getHandoverCode(order.id) },
+    };
   }
 
   // Only the seller can decline, and only while it's pending; after accepting
@@ -291,7 +297,7 @@ export class OrderService {
   }
 
   // Leaves out the orders this side deleted (see remove). Only the seller gets
-  // the QR, and only the buyer the handover code, while the order is accepted
+  // the QR and the handover code, the code while the order is accepted
   async findAll(query: IQuery, side: OrderParty, userId: string) {
     const result = await factory.getAll(
       this.orderRepo,
@@ -304,16 +310,21 @@ export class OrderService {
     if (side === 'buyer') {
       return {
         ...result,
-        data: (result.data as Order[]).map(({ qrCode: _qrCode, ...order }) =>
-          // `fields` can leave out either of these
-          order.id && order.status === OrderStatus.ACCEPTED
-            ? { ...order, handoverCode: getHandoverCode(order.id) }
-            : order,
+        data: (result.data as Order[]).map(
+          ({ qrCode: _qrCode, ...order }) => order,
         ),
       };
     }
 
-    return result;
+    return {
+      ...result,
+      data: (result.data as Order[]).map((order) =>
+        // `fields` can leave out either of these
+        order.id && order.status === OrderStatus.ACCEPTED
+          ? { ...order, handoverCode: getHandoverCode(order.id) }
+          : order,
+      ),
+    };
   }
 
   findOne(id: number) {
@@ -392,15 +403,15 @@ export class OrderService {
     return await this.close(id, userId, OrderStatus.COMPLETED);
   }
 
-  // For when the seller sends a rider: the buyer gives the rider their code once
-  // they have the item, and the rider passes it on to the seller. Only the
-  // seller can submit it
+  // For when the seller sends a rider: the seller gives the rider the code, and
+  // the rider gives it to the buyer, who enters it once they have the item.
+  // Like the QR, only the buyer can submit it
   async completeWithCode(id: string, userId: string, code: string) {
     const order = await this.orderRepo.findOne({
       where: { id },
       select: [
         'id',
-        'sellerId',
+        'buyerId',
         'status',
         'expiresAt',
         'handoverCodeAttempts',
@@ -410,9 +421,9 @@ export class OrderService {
 
     if (!order) throw new NotFoundException('No resource with that ID');
 
-    if (userId !== order.sellerId) {
+    if (userId !== order.buyerId) {
       throw new ForbiddenException(
-        'Only the seller can submit the handover code',
+        'Only the buyer can enter the handover code',
       );
     }
 
@@ -496,7 +507,7 @@ export class OrderService {
     if (!lockedUntil) {
       return new ForbiddenException({
         message:
-          "Too many incorrect codes. This order's code can't be used anymore, so ask the buyer to scan your QR.",
+          "Too many incorrect codes. This order's code can't be used anymore, so scan the seller's QR.",
         lockedUntil: null,
         remainingSeconds: null,
       });
@@ -508,7 +519,7 @@ export class OrderService {
     const minutes = Math.max(1, Math.ceil(remainingSeconds / 60));
 
     return new ForbiddenException({
-      message: `Too many incorrect codes. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, or ask the buyer to scan your QR.`,
+      message: `Too many incorrect codes. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}, or scan the seller's QR.`,
       lockedUntil: lockedUntil.toISOString(),
       remainingSeconds,
     });

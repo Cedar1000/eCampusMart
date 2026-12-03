@@ -562,7 +562,7 @@ You also get it for your own actions. It's only sent while you're connected; [Li
 
 ### `order-updated`
 
-An order you're the seller or buyer of was placed, accepted, declined, cancelled, completed or expired. Orders for a store's products reach the store's owner. `action` is one of `placed`, `accepted`, `declined`, `cancelled`, `completed` or `expired`, and `order` is the order with `amount` in naira. A new order has no `expiresAt` or `qrCode` until the seller accepts it. They have until its `acceptBy`, 48 hours after it's placed, so use that for a countdown. If they don't accept by then, accepting returns a 400 ("The time to accept this order has passed"), and the next hourly check changes the order to `expired` and tells both sides. `acceptBy` is `null` on older orders; pending ones still expire 48 hours after `createdAt`. The `accepted` event has `expiresAt` but not `qrCode` or `handoverCode`. The seller gets `qrCode` from the accept response or `GET /orders/seller`, and the buyer gets `handoverCode` from `GET /orders/buyer` (see [Completing an order](#completing-an-order)). The seller can refuse a pending order with `PATCH /orders/{id}/decline`, which sets its `status` to `declined` and its `declinedAt`:
+An order you're the seller or buyer of was placed, accepted, declined, cancelled, completed or expired. Orders for a store's products reach the store's owner. `action` is one of `placed`, `accepted`, `declined`, `cancelled`, `completed` or `expired`, and `order` is the order with `amount` in naira. A new order has no `expiresAt` or `qrCode` until the seller accepts it. They have until its `acceptBy`, 48 hours after it's placed, so use that for a countdown. If they don't accept by then, accepting returns a 400 ("The time to accept this order has passed"), and the next hourly check changes the order to `expired` and tells both sides. `acceptBy` is `null` on older orders; pending ones still expire 48 hours after `createdAt`. The `accepted` event has `expiresAt` but not `qrCode` or `handoverCode`. The seller gets `qrCode` and `handoverCode` from the accept response or `GET /orders/seller` (see [Completing an order](#completing-an-order)). The seller can refuse a pending order with `PATCH /orders/{id}/decline`, which sets its `status` to `declined` and its `declinedAt`:
 
 ```json
 {
@@ -620,20 +620,20 @@ It's only sent while you're connected: reload the orders list when the Orders sc
 
 #### Completing an order
 
-An accepted order is completed with `PATCH /orders/{id}/complete`, by the buyer or the seller depending on how it's handed over:
+An accepted order is completed by the buyer with `PATCH /orders/{id}/complete`, once they have the item. How depends on how it's handed over:
 
-| Handover                                         | Who sends it | Body                        |
-| ------------------------------------------------ | ------------ | --------------------------- |
-| In person: the buyer scans the seller's `qrCode` | The buyer    | `{ "token": "<QR token>" }` |
-| By a rider: the seller enters the buyer's code   | The seller   | `{ "code": "482913" }`      |
+| Handover                                         | Body                        |
+| ------------------------------------------------ | --------------------------- |
+| In person: the buyer scans the seller's `qrCode` | `{ "token": "<QR token>" }` |
+| By a rider: the buyer enters the seller's code   | `{ "code": "482913" }`      |
 
-For a rider delivery, the buyer checks the item and gives the rider their 6-digit `handoverCode`. The rider sends it to the seller, who enters it. Show the buyer a warning beside the code, such as "Only share this code once you have your item". Both ways complete the order, but the other side gets the notification. If both are sent, `token` is used.
+For a rider delivery, the seller gives the rider the order's 6-digit `handoverCode`. The rider tells the buyer, who enters it after checking the item. Show the buyer a warning beside the code field, such as "Only enter this code once you have your item". Either way the seller gets the `completed` notification. If both are sent, `token` is used.
 
-- **Who can see it:** only the buyer gets `handoverCode`, in `GET /orders/buyer` while the order is `accepted`. Reload that list after the `accepted` event, which doesn't include the code. Sellers never get it from the API. With `?fields=`, include `id` and `status` or it's left out.
+- **Who can see it:** only the seller gets `handoverCode`, like `qrCode`: in the accept response, and in `GET /orders/seller` while the order is `accepted`. The `accepted` event doesn't include it, and buyers never get it from the API. With `?fields=`, include `id` and `status` or it's left out.
 - **Format:** always a string, as it can start with zeros.
-- **Expiry:** it stops working at the order's `expiresAt`, like the QR, so the seller must enter it before then.
+- **Expiry:** it stops working at the order's `expiresAt`, like the QR, so the buyer must enter it before then.
 - **Wrong codes:** each one returns a 400 with the attempts left before the next lock. Every fifth wrong code for an order locks its code for 30 minutes, with a 403 that has `message`, `lockedUntil` and `remainingSeconds`. The 20th stops the code working for good: `lockedUntil` and `remainingSeconds` are then `null`. The QR still works in both cases.
-- **Other errors:** 400 if the code has expired or the order isn't `accepted`, 403 if a code isn't sent by the seller or a QR token isn't sent by the buyer, 404 for an unknown order, and 409 if another code for the order is being checked or there isn't enough stock.
+- **Other errors:** 400 if the code has expired or the order isn't `accepted`, 403 if a code or QR token isn't sent by the buyer, 404 for an unknown order, and 409 if another code for the order is being checked or there isn't enough stock.
 
 ### `exception`
 

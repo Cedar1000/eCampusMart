@@ -33,7 +33,7 @@ export class Order extends BaseEntity {
   @Column({ nullable: true })
   qrCode: string;
 
-  // Wrong handover codes the seller has entered for this order, and when the
+  // Wrong handover codes the buyer has entered for this order, and when the
   // latest lock ends. The code itself isn't saved (see handover-code.ts)
   @Column({ type: 'int', default: 0, select: false })
   handoverCodeAttempts: number;

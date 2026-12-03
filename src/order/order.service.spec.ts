@@ -493,11 +493,14 @@ describe('OrderService', () => {
       expect(row!.expiresAt).toEqual(new Date('9999-12-31T00:00:00.000Z'));
     });
 
-    it('gives the seller the QR but not the handover code', async () => {
+    it('gives the seller the QR and the handover code', async () => {
       const result = await service.accept('order-1', 'seller-1');
 
       expect(result.data).toHaveProperty('qrCode');
-      expect(result.data).not.toHaveProperty('handoverCode');
+      expect(result.data).toHaveProperty(
+        'handoverCode',
+        getHandoverCode('order-1'),
+      );
       expect(row).not.toHaveProperty('handoverCode');
 
       expect(gateway.notify).toHaveBeenCalledWith(
@@ -1094,7 +1097,7 @@ describe('OrderService', () => {
     let code: string;
     let wrong: string;
 
-    const submit = (value: string = code, userId = 'seller-1') =>
+    const submit = (value: string = code, userId = 'buyer-1') =>
       service.completeWithCode('order-1', userId, value);
 
     beforeEach(() => {
@@ -1141,11 +1144,11 @@ describe('OrderService', () => {
       expect(gateway.notify).toHaveBeenCalledWith(
         expect.objectContaining({ status: OrderStatus.COMPLETED }),
         'completed',
-        'seller-1',
+        'buyer-1',
       );
     });
 
-    it.each(['buyer-1', 'other'])("can't be submitted by %s", async (user) => {
+    it.each(['seller-1', 'other'])("can't be submitted by %s", async (user) => {
       await expect(submit(code, user)).rejects.toThrow(ForbiddenException);
       expect(repo.update).not.toHaveBeenCalled();
       expect(row!.status).toBe(OrderStatus.ACCEPTED);
@@ -1173,7 +1176,7 @@ describe('OrderService', () => {
       expect(error).toBeInstanceOf(ForbiddenException);
       expect(error.getResponse()).toMatchObject({
         message:
-          'Too many incorrect codes. Try again in 1 minute, or ask the buyer to scan your QR.',
+          "Too many incorrect codes. Try again in 1 minute, or scan the seller's QR.",
         lockedUntil: '2026-12-01T10:30:00.000Z',
         remainingSeconds: 60,
       });
@@ -1290,15 +1293,15 @@ describe('OrderService', () => {
       await expect(submit()).rejects.toThrow(NotFoundException);
     });
 
-    it("is only in the buyer's list, and the QR only in the seller's", async () => {
+    it("is only in the seller's list, with the QR", async () => {
       row!.qrCode = 'https://res.cloudinary.com/qr.png';
       const shared = { ...row };
       delete shared.qrCode;
       const seller = await service.findAll({} as never, 'seller', 'seller-1');
       const buyer = await service.findAll({} as never, 'buyer', 'buyer-1');
 
-      expect(buyer.data).toEqual([{ ...shared, handoverCode: code }]);
-      expect(seller.data).toEqual([row]);
+      expect(seller.data).toEqual([{ ...row, handoverCode: code }]);
+      expect(buyer.data).toEqual([shared]);
     });
 
     it.each([
@@ -1307,12 +1310,12 @@ describe('OrderService', () => {
       OrderStatus.CANCELLED,
       OrderStatus.COMPLETED,
       OrderStatus.EXPIRED,
-    ])("isn't in the buyer's list when %s", async (status) => {
+    ])("isn't in the seller's list when %s", async (status) => {
       row!.status = status;
 
-      const buyer = await service.findAll({} as never, 'buyer', 'buyer-1');
+      const seller = await service.findAll({} as never, 'seller', 'seller-1');
 
-      expect((buyer.data as object[])[0]).not.toHaveProperty('handoverCode');
+      expect((seller.data as object[])[0]).not.toHaveProperty('handoverCode');
     });
   });
 });

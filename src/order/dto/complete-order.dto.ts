@@ -2,8 +2,8 @@ import { IsJWT, Matches, ValidateIf } from 'class-validator';
 
 import { HANDOVER_CODE_PATTERN } from '../handover-code';
 
-// The buyer sends the token in the seller's QR; the seller sends the buyer's
-// 6-digit handover code. If both are sent, the token is used
+// The buyer sends the token in the seller's QR, or the seller's 6-digit
+// handover code. If both are sent, the token is used
 export class CompleteOrderDto {
   @ValidateIf(
     ({ token, code }: CompleteOrderDto) =>

@@ -137,9 +137,7 @@ export class OrderGateway {
     const body =
       action === 'cancelled'
         ? `${name} cancelled ${code} before handover.`
-        : actorId === order.sellerId
-          ? `${name} entered your code, ${orderLabel} is complete.`
-          : `${name} marked ${orderLabel} as complete.`;
+        : `${name} marked ${orderLabel} as complete.`;
 
     await this.notificationService.create(
       ...[order.sellerId, order.buyerId]

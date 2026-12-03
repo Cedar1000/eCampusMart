@@ -149,27 +149,16 @@ describe('OrderGateway', () => {
   describe('notifications', () => {
     beforeEach(() => redis.mget.mockResolvedValue([null, null]));
 
-    it('tells the buyer the seller entered their code', async () => {
-      await gateway.notify(order, 'completed', 'seller-1');
-
-      expect(notifications.create).toHaveBeenCalledWith({
-        userId: 'buyer-1',
-        type: NotificationType.ORDER_COMPLETED,
-        title: 'Order completed',
-        body: 'Ada entered your code, order ORD-2113 is complete.',
-        data: { orderId: 'order-1', productId: 'product-1' },
-      });
-    });
-
     it('tells the seller the buyer completed it', async () => {
       await gateway.notify(order, 'completed', 'buyer-1');
 
-      expect(notifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId: 'seller-1',
-          body: 'Ada marked order ORD-2113 as complete.',
-        }),
-      );
+      expect(notifications.create).toHaveBeenCalledWith({
+        userId: 'seller-1',
+        type: NotificationType.ORDER_COMPLETED,
+        title: 'Order completed',
+        body: 'Ada marked order ORD-2113 as complete.',
+        data: { orderId: 'order-1', productId: 'product-1' },
+      });
     });
 
     it('tells the other side who cancelled', async () => {
