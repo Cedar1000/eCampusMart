@@ -276,8 +276,6 @@ export class OrderService {
         { algorithm: 'HS256' },
       );
 
-      console.log({ handoverToken });
-
       const image = await QRCode.toDataURL(handoverToken, {
         width: 512,
         margin: 2,

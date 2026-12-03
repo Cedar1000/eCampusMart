@@ -219,7 +219,6 @@ export class ChatService {
       createChatDto.conversationId ??
       (await this.findOrCreateConversation(senderId, receiverId)).id;
 
-    console.log({ conversationId });
     const message = {
       ...messageFields,
       senderId,
