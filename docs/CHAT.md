@@ -268,7 +268,7 @@ A seller makes an offer on their product to a buyer by sending a `new-message` w
 | `receiverId`     | Yes      | The buyer the offer is for.                                                               |
 | `productId`      | Yes      | The product the offer is for.                                                             |
 | `amount`         | Yes      | Naira, greater than 0, at most 2 decimal places, up to `21000000`.                        |
-| `deliveryDuration` | No     | `24`, `48` or `72` for hours; any whole number from 1 for days. Send it with `deliveryDurationUnit`, or leave out both (don't send `null`). |
+| `deliveryDuration` | No     | `24`, `48` or `72` for hours; any whole number from 1 to 14 for days. Send it with `deliveryDurationUnit`, or leave out both (don't send `null`). |
 | `deliveryDurationUnit` | No | `"hours"` or `"days"`.                                                                   |
 | `content`        | No       | An optional note, such as "Would you take this?".                                         |
 | `conversationId` | No       | Leave out for a new chat.                                                                 |
@@ -562,7 +562,7 @@ You also get it for your own actions. It's only sent while you're connected; [Li
 
 ### `order-updated`
 
-An order you're the seller or buyer of was placed, accepted, cancelled, completed or expired. Orders for a store's products reach the store's owner. `action` is one of `placed`, `accepted`, `cancelled`, `completed` or `expired`, and `order` is the order with `amount` in naira. A new order has no `expiresAt` or `qrCode` until the seller accepts it. The `accepted` event has `expiresAt` but not `qrCode`; the seller gets that from the accept response or `GET /orders/seller`:
+An order you're the seller or buyer of was placed, accepted, declined, cancelled, completed or expired. Orders for a store's products reach the store's owner. `action` is one of `placed`, `accepted`, `declined`, `cancelled`, `completed` or `expired`, and `order` is the order with `amount` in naira. A new order has no `expiresAt` or `qrCode` until the seller accepts it. They have until its `acceptBy`, 48 hours after it's placed, so use that for a countdown. If they don't accept by then, accepting returns a 400 ("The time to accept this order has passed"), and the next hourly check changes the order to `expired` and tells both sides. `acceptBy` is `null` on older orders; pending ones still expire 48 hours after `createdAt`. The `accepted` event has `expiresAt` but not `qrCode` or `handoverCode`. The seller gets `qrCode` and `handoverCode` from the accept response or `GET /orders/seller` (see [Completing an order](#completing-an-order)). The seller can refuse a pending order with `PATCH /orders/{id}/decline`, which sets its `status` to `declined` and its `declinedAt`:
 
 ```json
 {
@@ -583,6 +583,7 @@ An order you're the seller or buyer of was placed, accepted, cancelled, complete
     "status": "pending",
     "qrCode": null,
     "metadata": null,
+    "acceptBy": "2026-11-07T10:15:00.000Z",
     "expiresAt": null,
     "createdAt": "2026-11-05T10:15:00.000Z",
     "updatedAt": "2026-11-05T10:15:00.000Z"
@@ -616,6 +617,23 @@ You also get it for your own actions, e.g. the buyer gets `placed` after placing
 `cancelledBy` is the buyer's user id, the seller's user id, or the store's id when a store order's owner cancels.
 
 It's only sent while you're connected: reload the orders list when the Orders screen opens.
+
+#### Completing an order
+
+An accepted order is completed by the buyer with `PATCH /orders/{id}/complete`, once they have the item. How depends on how it's handed over:
+
+| Handover                                         | Body                        |
+| ------------------------------------------------ | --------------------------- |
+| In person: the buyer scans the seller's `qrCode` | `{ "token": "<QR token>" }` |
+| By a rider: the buyer enters the seller's code   | `{ "code": "482913" }`      |
+
+For a rider delivery, the seller gives the rider the order's 6-digit `handoverCode`. The rider tells the buyer, who enters it after checking the item. Show the buyer a warning beside the code field, such as "Only enter this code once you have your item". Either way the seller gets the `completed` notification. If both are sent, `token` is used.
+
+- **Who can see it:** only the seller gets `handoverCode`, like `qrCode`: in the accept response, and in `GET /orders/seller` while the order is `accepted`. The `accepted` event doesn't include it, and buyers never get it from the API. With `?fields=`, include `id` and `status` or it's left out.
+- **Format:** always a string, as it can start with zeros.
+- **Expiry:** it stops working at the order's `expiresAt`, like the QR, so the buyer must enter it before then.
+- **Wrong codes:** each one returns a 400 with the attempts left before the next lock. Every fifth wrong code for an order locks its code for 30 minutes, with a 403 that has `message`, `lockedUntil` and `remainingSeconds`. The 20th stops the code working for good: `lockedUntil` and `remainingSeconds` are then `null`. The QR still works in both cases.
+- **Other errors:** 400 if the code has expired or the order isn't `accepted`, 403 if a code or QR token isn't sent by the buyer, 404 for an unknown order, and 409 if another code for the order is being checked or there isn't enough stock.
 
 ### `exception`
 
@@ -1034,7 +1052,7 @@ interface NewMessagePayload {
   type?: MessageType; // defaults to 'text'
   amount?: number;    // naira; required when type is 'offer'
   // Optional, for offers; send both or neither
-  deliveryDuration?: number; // hours: 24, 48 or 72; days: a whole number from 1
+  deliveryDuration?: number; // hours: 24, 48 or 72; days: a whole number from 1 to 14
   deliveryDurationUnit?: 'hours' | 'days';
   conversationId?: string;
   productId?: string;
@@ -1095,6 +1113,7 @@ A failed socket event emits `exception` on the same socket:
 | `senderId` and `receiverId` are the same                                  | `You can't send a message to yourself`                    |
 | Offer without a valid `amount`                                            | `amount must be a positive number`                        |
 | Delivery duration in hours that isn't 24, 48 or 72                        | `deliveryDuration in hours must be one of: 24, 48, 72`    |
+| Delivery duration in days that isn't a whole number from 1 to 14 | `deliveryDuration in days must be a whole number from 1 to 14` |
 | Offer on a product that doesn't exist                                     | `Product not found`                                       |
 | Offer from someone other than the product's seller                        | `Only the seller of this product can make an offer on it` |
 | Offer on a product that isn't `active`                                    | `This product is no longer available`                     |

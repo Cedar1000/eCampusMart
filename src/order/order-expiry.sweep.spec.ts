@@ -47,7 +47,7 @@ describe('OrderExpirySweep', () => {
     jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
   });
 
-  it('expires open orders without touching their products', async () => {
+  it('expires accepted and pending orders without touching their products', async () => {
     await sweep.sweep();
 
     expect(updates).toEqual([
@@ -59,10 +59,10 @@ describe('OrderExpirySweep', () => {
         },
       },
     ]);
-    // A pending order's null expiresAt never matches
+    // Pending orders from before acceptBy was added use createdAt instead
     expect(where).toHaveBeenCalledWith(
-      'status IN (:...open) AND "expiresAt" < now()',
-      { open: [OrderStatus.PENDING, OrderStatus.ACCEPTED] },
+      `(status = :accepted AND "expiresAt" < now()) OR (status = :pending AND COALESCE("acceptBy", "createdAt" + interval '48 hours') < now())`,
+      { accepted: OrderStatus.ACCEPTED, pending: OrderStatus.PENDING },
     );
   });
 

@@ -19,7 +19,7 @@ response:
     content: |-
       {
         "message": [
-          "deliveryDuration must be a whole number of at least 1",
+          "deliveryDuration in days must be a whole number from 1 to 14",
           "deliveryDurationUnit must be one of the following values: hours, days"
         ],
         "error": "Bad Request",

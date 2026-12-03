@@ -33,6 +33,14 @@ export class Order extends BaseEntity {
   @Column({ nullable: true })
   qrCode: string;
 
+  // Wrong handover codes the buyer has entered for this order, and when the
+  // latest lock ends. The code itself isn't saved (see handover-code.ts)
+  @Column({ type: 'int', default: 0, select: false })
+  handoverCodeAttempts: number;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  handoverCodeLockedUntil: Date | null;
+
   // How many units were ordered; taken from the product's stock until the order
   // is cancelled or expires
   @Column({ default: 1 })
@@ -57,6 +65,11 @@ export class Order extends BaseEntity {
   @Column({ type: 'enum', enum: DeliveryDurationUnit, nullable: true })
   deliveryDurationUnit?: DeliveryDurationUnit | null;
 
+  // The seller must accept by then, or the order expires. Null on orders from
+  // before it was added (see OrderExpirySweep)
+  @Column({ type: 'timestamptz', nullable: true })
+  acceptBy: Date | null;
+
   // Set from the delivery duration when the seller accepts; null until then
   @Column({ nullable: true })
   expiresAt: Date;
@@ -65,6 +78,9 @@ export class Order extends BaseEntity {
   // was placed). Null until it happens
   @Column({ type: 'timestamptz', nullable: true })
   acceptedAt: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  declinedAt: Date | null;
 
   @Column({ type: 'timestamptz', nullable: true })
   completedAt: Date | null;

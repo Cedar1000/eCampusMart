@@ -16,7 +16,7 @@ import { REDIS_CLIENT } from 'src/redis/constants/redis.constant';
 import { Order } from './entities/order.entity';
 
 export type OrderAction =
-  'placed' | 'accepted' | 'cancelled' | 'completed' | 'expired';
+  'placed' | 'accepted' | 'declined' | 'cancelled' | 'completed' | 'expired';
 
 type NotifiedOrder = Pick<
   Order,
@@ -33,6 +33,7 @@ type NotifiedOrder = Pick<
 const PUSH_TITLES: Record<OrderAction, string> = {
   placed: 'New order',
   accepted: 'Order accepted',
+  declined: 'Order declined',
   cancelled: 'Order cancelled',
   completed: 'Order completed',
   expired: 'Order expired',
@@ -87,9 +88,9 @@ export class OrderGateway {
     }
   }
 
-  // Adds "New order", "Order accepted", "Order completed" or "Order cancelled"
-  // to the list of whoever didn't make the change, e.g. "Adaeze cancelled ORD-2113 before
-  // handover." Expired orders are only pushed
+  // Adds "New order", "Order accepted", "Order declined", "Order completed" or
+  // "Order cancelled" to the list of whoever didn't make the change, e.g.
+  // "Adaeze cancelled ORD-2113 before handover." Expired orders are only pushed
   private async addNotification(
     order: NotifiedOrder,
     action: OrderAction,
@@ -106,13 +107,16 @@ export class OrderGateway {
       });
       return;
     }
-    if (action === 'accepted') {
+    if (action === 'accepted' || action === 'declined') {
       const { item } = await this.describe(order);
       await this.notificationService.create({
         userId: order.buyerId,
-        type: NotificationType.ORDER_ACCEPTED,
-        title: PUSH_TITLES.accepted,
-        body: `Your order for ${item} was accepted`,
+        type:
+          action === 'accepted'
+            ? NotificationType.ORDER_ACCEPTED
+            : NotificationType.ORDER_DECLINED,
+        title: PUSH_TITLES[action],
+        body: `Your order for ${item} was ${action}`,
         data: { orderId: order.id, productId: order.productId },
       });
       return;
@@ -133,9 +137,7 @@ export class OrderGateway {
     const body =
       action === 'cancelled'
         ? `${name} cancelled ${code} before handover.`
-        : actorId === order.sellerId
-          ? `${name} scanned your code, ${orderLabel} is complete.`
-          : `${name} marked ${orderLabel} as complete.`;
+        : `${name} marked ${orderLabel} as complete.`;
 
     await this.notificationService.create(
       ...[order.sellerId, order.buyerId]
@@ -170,6 +172,7 @@ export class OrderGateway {
     const bodies: Record<OrderAction, string> = {
       placed: `${buyerName} ordered ${item}`,
       accepted: `Your order for ${item} was accepted`,
+      declined: `Your order for ${item} was declined`,
       cancelled: `${canceller} cancelled the order for ${item}`,
       completed: `The order for ${item} is complete`,
       expired: `The order for ${item} expired before it was completed`,

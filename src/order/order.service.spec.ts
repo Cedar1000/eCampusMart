@@ -14,6 +14,7 @@ import { Product } from 'src/product/entities/product.entity';
 import { ProductStatus } from 'src/product/enums/product-status.enum';
 import { Order } from './entities/order.entity';
 import { OrderStatus } from './enums/order-status.enum';
+import { getHandoverCode } from './handover-code';
 import { OrderService, pendingReviewsFor } from './order.service';
 import { ProductStore } from 'src/product-store/entities/product-store.entity';
 import { PendingReview } from 'src/review/entities/pending-review.entity';
@@ -294,6 +295,38 @@ describe('OrderService', () => {
     });
     afterEach(() => jest.useRealTimers());
 
+    it('gives the seller 48 hours from when the order is placed', async () => {
+      const result = await order();
+
+      expect(result.data.acceptBy).toEqual(new Date(now.getTime() + 48 * HOUR));
+    });
+
+    it('works until acceptBy', async () => {
+      row!.acceptBy = new Date(now.getTime() + 1);
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(row!.status).toBe(OrderStatus.ACCEPTED);
+    });
+
+    it('is refused from acceptBy, before the sweep runs', async () => {
+      row!.acceptBy = now;
+
+      await expect(service.accept('order-1', 'seller-1')).rejects.toThrow(
+        'The time to accept this order has passed',
+      );
+      expect(upload).not.toHaveBeenCalled();
+      expect(row!.status).toBe(OrderStatus.PENDING);
+    });
+
+    it('still works for older orders without an acceptBy', async () => {
+      row!.acceptBy = null;
+
+      await service.accept('order-1', 'seller-1');
+
+      expect(row!.status).toBe(OrderStatus.ACCEPTED);
+    });
+
     it.each([
       [24, DeliveryDurationUnit.HOURS, 24],
       [72, DeliveryDurationUnit.HOURS, 72],
@@ -460,8 +493,15 @@ describe('OrderService', () => {
       expect(row!.expiresAt).toEqual(new Date('9999-12-31T00:00:00.000Z'));
     });
 
-    it('tells both sides without sharing the QR code', async () => {
-      await service.accept('order-1', 'seller-1');
+    it('gives the seller the QR and the handover code', async () => {
+      const result = await service.accept('order-1', 'seller-1');
+
+      expect(result.data).toHaveProperty('qrCode');
+      expect(result.data).toHaveProperty(
+        'handoverCode',
+        getHandoverCode('order-1'),
+      );
+      expect(row).not.toHaveProperty('handoverCode');
 
       expect(gateway.notify).toHaveBeenCalledWith(
         expect.objectContaining({ status: OrderStatus.ACCEPTED }),
@@ -470,6 +510,7 @@ describe('OrderService', () => {
       );
       const [[shared]] = gateway.notify.mock.calls as [[object]];
       expect(shared).not.toHaveProperty('qrCode');
+      expect(shared).not.toHaveProperty('handoverCode');
     });
 
     it('stays pending when the QR upload fails', async () => {
@@ -519,6 +560,99 @@ describe('OrderService', () => {
       row = null;
 
       await expect(service.accept('nope', 'seller-1')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+  });
+
+  describe('decline', () => {
+    it('declines the order and leaves the stock alone', async () => {
+      row!.amount = 7500050;
+
+      const result = await service.decline('order-1', 'seller-1');
+
+      expect(row).toMatchObject({
+        status: OrderStatus.DECLINED,
+        declinedAt: expect.any(Date) as Date,
+      });
+      expect(row).not.toHaveProperty('expiresAt');
+      expect(upload).not.toHaveBeenCalled();
+      expect(product!.quantity).toBe(3);
+      expect(result.data).toMatchObject({
+        status: OrderStatus.DECLINED,
+        amount: 75000.5,
+      });
+      expect(gateway.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: OrderStatus.DECLINED,
+          amount: 7500050,
+        }),
+        'declined',
+        'seller-1',
+      );
+    });
+
+    it('needs no delivery duration', async () => {
+      Object.assign(product!, {
+        deliveryDuration: null,
+        deliveryDurationUnit: null,
+      });
+
+      await service.decline('order-1', 'seller-1');
+
+      expect(row!.status).toBe(OrderStatus.DECLINED);
+    });
+
+    it.each(['buyer-1', 'other'])('refuses %s', async (user) => {
+      await expect(service.decline('order-1', user)).rejects.toThrow(
+        'Only the seller can decline this order',
+      );
+      expect(row!.status).toBe(OrderStatus.PENDING);
+    });
+
+    it.each([
+      OrderStatus.ACCEPTED,
+      OrderStatus.DECLINED,
+      OrderStatus.COMPLETED,
+      OrderStatus.CANCELLED,
+      OrderStatus.EXPIRED,
+    ])('refuses an order that is %s', async (status) => {
+      row!.status = status;
+
+      await expect(service.decline('order-1', 'seller-1')).rejects.toThrow(
+        `This order is already ${status}`,
+      );
+      expect(gateway.notify).not.toHaveBeenCalled();
+    });
+
+    it('lets only one of an accept and a decline go through', async () => {
+      const results = await Promise.allSettled([
+        service.accept('order-1', 'seller-1'),
+        service.decline('order-1', 'seller-1'),
+      ]);
+
+      expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+      expect(gateway.notify).toHaveBeenCalledTimes(1);
+    });
+
+    it("can't be accepted, cancelled or completed afterwards", async () => {
+      await service.decline('order-1', 'seller-1');
+
+      for (const change of [
+        () => service.accept('order-1', 'seller-1'),
+        () => service.cancel('order-1', 'buyer-1'),
+        () => complete(),
+      ]) {
+        await expect(change()).rejects.toThrow(
+          'This order is already declined',
+        );
+      }
+    });
+
+    it('returns 404 for an unknown order', async () => {
+      row = null;
+
+      await expect(service.decline('nope', 'seller-1')).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -633,7 +767,7 @@ describe('OrderService', () => {
     expect(result.data).toMatchObject({ metadata: 'Gate 2' });
   });
 
-  it.each([OrderStatus.ACCEPTED, OrderStatus.COMPLETED])(
+  it.each([OrderStatus.ACCEPTED, OrderStatus.DECLINED, OrderStatus.COMPLETED])(
     "can't be updated to %s",
     async (status) => {
       await expect(
@@ -954,6 +1088,234 @@ describe('OrderService', () => {
       await expect(service.cancel('nope', 'buyer-1')).rejects.toThrow(
         NotFoundException,
       );
+    });
+  });
+
+  describe('the handover code', () => {
+    const MINUTE = 60 * 1000;
+    const now = new Date('2026-12-01T10:00:00.000Z');
+    let code: string;
+    let wrong: string;
+
+    const submit = (value: string = code, userId = 'buyer-1') =>
+      service.completeWithCode('order-1', userId, value);
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now });
+      code = getHandoverCode('order-1');
+      wrong = code === '000000' ? '000001' : '000000';
+      Object.assign(row!, {
+        status: OrderStatus.ACCEPTED,
+        expiresAt: new Date(now.getTime() + 24 * 60 * MINUTE),
+        handoverCodeAttempts: 0,
+        handoverCodeLockedUntil: null,
+      });
+      repo.update.mockImplementation(
+        (where: string | Partial<Order>, changes: Partial<Order>) => {
+          if (
+            typeof where !== 'string' &&
+            where.handoverCodeAttempts !== row!.handoverCodeAttempts
+          ) {
+            return { affected: 0 };
+          }
+          Object.assign(row!, changes);
+          return { affected: 1 };
+        },
+      );
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('is 6 digits, and different for each order', () => {
+      const codes = Array.from({ length: 200 }, (_, i) =>
+        getHandoverCode(`order-${i}`),
+      );
+
+      expect(codes.every((value) => /^\d{6}$/.test(value))).toBe(true);
+      expect(new Set(codes).size).toBeGreaterThan(190);
+      expect(getHandoverCode('order-1')).toBe(getHandoverCode('order-1'));
+    });
+
+    it('completes the order like the QR does', async () => {
+      const result = await submit();
+
+      expect(result.data).not.toHaveProperty('handoverCode');
+      expect(row!.status).toBe(OrderStatus.COMPLETED);
+      expect(product!.quantity).toBe(2);
+      expect(gateway.notify).toHaveBeenCalledWith(
+        expect.objectContaining({ status: OrderStatus.COMPLETED }),
+        'completed',
+        'buyer-1',
+      );
+    });
+
+    it.each(['seller-1', 'other'])("can't be submitted by %s", async (user) => {
+      await expect(submit(code, user)).rejects.toThrow(ForbiddenException);
+      expect(repo.update).not.toHaveBeenCalled();
+      expect(row!.status).toBe(OrderStatus.ACCEPTED);
+    });
+
+    it("refuses another order's code", async () => {
+      await expect(submit(getHandoverCode('order-2'))).rejects.toThrow(
+        'Incorrect handover code. 4 attempts left',
+      );
+      expect(row!.status).toBe(OrderStatus.ACCEPTED);
+      expect(row!.handoverCodeAttempts).toBe(1);
+    });
+
+    it('locks after 5 wrong codes, even for the right one', async () => {
+      for (const left of ['4 attempts', '3 attempts', '2 attempts']) {
+        await expect(submit(wrong)).rejects.toThrow(`${left} left`);
+      }
+      await expect(submit(wrong)).rejects.toThrow('1 attempt left');
+      await expect(submit(wrong)).rejects.toThrow(ForbiddenException);
+
+      jest.setSystemTime(now.getTime() + 29 * MINUTE);
+      const error = (await submit().catch((e: unknown) => e)) as {
+        getResponse: () => unknown;
+      };
+      expect(error).toBeInstanceOf(ForbiddenException);
+      expect(error.getResponse()).toMatchObject({
+        message:
+          "Too many incorrect codes. Try again in 1 minute, or scan the seller's QR.",
+        lockedUntil: '2026-12-01T10:30:00.000Z',
+        remainingSeconds: 60,
+      });
+      expect(row!.status).toBe(OrderStatus.ACCEPTED);
+    });
+
+    it('allows 5 more once the lock ends', async () => {
+      row!.handoverCodeAttempts = 5;
+      row!.handoverCodeLockedUntil = now;
+
+      await expect(submit(wrong)).rejects.toThrow('4 attempts left');
+      expect(row!.handoverCodeAttempts).toBe(6);
+      await submit();
+
+      expect(row!.status).toBe(OrderStatus.COMPLETED);
+    });
+
+    it('stops working for good after 20 wrong codes, but not the QR', async () => {
+      const blocked = { lockedUntil: null, remainingSeconds: null };
+
+      for (let attempt = 1; attempt <= 20; attempt++) {
+        const error = (await submit(wrong).catch((e: unknown) => e)) as {
+          getResponse: () => unknown;
+        };
+        if (attempt === 20) {
+          expect(error.getResponse()).toMatchObject(blocked);
+        } else {
+          expect(error.getResponse()).not.toMatchObject(blocked);
+        }
+        // Past any lock
+        jest.setSystemTime(Date.now() + 31 * MINUTE);
+      }
+
+      await expect(submit()).rejects.toThrow(
+        "This order's code can't be used anymore",
+      );
+      expect(row!.handoverCodeAttempts).toBe(20);
+      expect(row!.status).toBe(OrderStatus.ACCEPTED);
+
+      await complete();
+      expect(row!.status).toBe(OrderStatus.COMPLETED);
+    });
+
+    it.each([4, 19])(
+      'accepts the right code after %s wrong ones',
+      async (n) => {
+        row!.handoverCodeAttempts = n;
+
+        await submit();
+
+        expect(row!.status).toBe(OrderStatus.COMPLETED);
+      },
+    );
+
+    it('still takes the QR while the code is locked', async () => {
+      row!.handoverCodeAttempts = 5;
+      row!.handoverCodeLockedUntil = new Date(now.getTime() + MINUTE);
+
+      await complete();
+
+      expect(row!.status).toBe(OrderStatus.COMPLETED);
+    });
+
+    it("doesn't check codes sent at the same time without counting them", async () => {
+      const results = await Promise.allSettled([
+        submit(wrong),
+        submit(wrong),
+        submit(),
+      ]);
+
+      const reasons = results.map((r) =>
+        r.status === 'rejected' ? (r.reason as unknown) : null,
+      );
+      expect(reasons[0]).toBeInstanceOf(BadRequestException);
+      expect(reasons[1]).toBeInstanceOf(ConflictException);
+      expect(reasons[2]).toBeInstanceOf(ConflictException);
+      expect(row!.handoverCodeAttempts).toBe(1);
+      expect(row!.status).toBe(OrderStatus.ACCEPTED);
+    });
+
+    it("doesn't count the right code when completing fails", async () => {
+      product!.quantity = 0;
+      row!.handoverCodeAttempts = 19;
+
+      await expect(submit()).rejects.toThrow(ConflictException);
+
+      expect(row!.handoverCodeAttempts).toBe(19);
+      expect(row!.handoverCodeLockedUntil).toBeNull();
+    });
+
+    it('expires with the order, before the sweep runs', async () => {
+      row!.expiresAt = now;
+
+      await expect(submit()).rejects.toThrow('This handover code has expired');
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [OrderStatus.PENDING, "The seller hasn't accepted this order yet"],
+      [OrderStatus.DECLINED, 'This order is already declined'],
+      [OrderStatus.CANCELLED, 'This order is already cancelled'],
+      [OrderStatus.COMPLETED, 'This order is already completed'],
+      [OrderStatus.EXPIRED, 'This order is already expired'],
+    ])('is refused when the order is %s', async (status, message) => {
+      row!.status = status;
+
+      await expect(submit()).rejects.toThrow(message);
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('returns 404 for an unknown order', async () => {
+      row = null;
+
+      await expect(submit()).rejects.toThrow(NotFoundException);
+    });
+
+    it("is only in the seller's list, with the QR", async () => {
+      row!.qrCode = 'https://res.cloudinary.com/qr.png';
+      const shared = { ...row };
+      delete shared.qrCode;
+      const seller = await service.findAll({} as never, 'seller', 'seller-1');
+      const buyer = await service.findAll({} as never, 'buyer', 'buyer-1');
+
+      expect(seller.data).toEqual([{ ...row, handoverCode: code }]);
+      expect(buyer.data).toEqual([shared]);
+    });
+
+    it.each([
+      OrderStatus.PENDING,
+      OrderStatus.DECLINED,
+      OrderStatus.CANCELLED,
+      OrderStatus.COMPLETED,
+      OrderStatus.EXPIRED,
+    ])("isn't in the seller's list when %s", async (status) => {
+      row!.status = status;
+
+      const seller = await service.findAll({} as never, 'seller', 'seller-1');
+
+      expect((seller.data as object[])[0]).not.toHaveProperty('handoverCode');
     });
   });
 });
