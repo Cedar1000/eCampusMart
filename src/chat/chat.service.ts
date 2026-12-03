@@ -181,7 +181,6 @@ export class ChatService {
         },
       }))
     ) {
-      console.log('conversationId', createChatDto.conversationId);
       throw new ForbiddenException(
         'The conversation is not between the sender and receiver',
       );
