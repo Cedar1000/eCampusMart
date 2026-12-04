@@ -2,6 +2,8 @@ $kind: http-example
 request:
   url: "{{URL}}/auth/users?search=email,ada"
   method: GET
+  queryParams:
+    search: "email,ada"
 response:
   statusCode: 200
   statusText: OK
