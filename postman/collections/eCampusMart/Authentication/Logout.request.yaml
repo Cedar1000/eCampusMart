@@ -1,0 +1,27 @@
+$kind: http-request
+description: |-
+  Logs the user out on every device. No body.
+
+  **What it does:**
+  - **Tokens:** every access and refresh token the user has been given stops working, on this device, their other devices, and anywhere a token was copied to, such as Postman.
+  - **Requests afterwards:** any request with one of those tokens gets a 401, "Your session has ended, please log in again". Refreshing with an old refresh token also gets a 401, "Invalid refresh token".
+  - **Chat sockets:** the user's open sockets are disconnected, and reconnecting with an old token is refused.
+  - **Push notifications:** all the user's push tokens are removed, so their phones stop getting them. Register the push token again after the next login.
+
+  **In the app:**
+  1. Call this with the access token.
+  2. Clear the stored access and refresh tokens.
+  3. Go to the login screen.
+
+  Treat any later 401 as signed out. Logging in again issues tokens that work.
+
+  Tokens issued before this endpoint existed keep working until the user's first logout.
+url: "{{URL}}/auth/logout"
+method: POST
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+settings: {}
+examples: ./.resources/Logout.resources/examples
+order: 16000
