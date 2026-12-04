@@ -15,6 +15,7 @@ import { Repository } from 'typeorm';
 import { Request, Response, NextFunction } from 'express';
 import { promisify } from 'util';
 import * as jwt from 'jsonwebtoken';
+import { tokenVersionOf } from 'utils/signToken';
 
 @Injectable()
 export class ProtectMiddleware implements NestMiddleware {
@@ -54,13 +55,26 @@ export class ProtectMiddleware implements NestMiddleware {
       const now = Math.floor(Date.now() / 1000); // current time in seconds
       const isExpired = now > decoded.exp;
 
-      const currentUser = await this.userRepository.findOne({
-        where: { id: decoded.id },
-      });
+      const currentUser = await this.userRepository
+        .createQueryBuilder('user')
+        .addSelect('user.tokenVersion')
+        .where('user.id = :id', { id: decoded.id })
+        .getOne();
 
       if (!currentUser || isExpired || !currentUser.isActive) {
         throw new UnauthorizedException('Invalid or expired token');
       }
+
+      // The user has logged out since this token was made
+      if (
+        tokenVersionOf(decoded as { v?: unknown }) !==
+        (currentUser.tokenVersion ?? 0)
+      ) {
+        throw new UnauthorizedException(
+          'Your session has ended, please log in again',
+        );
+      }
+      delete currentUser.tokenVersion;
 
       // TODO: Check if user changed password after json web token was issued
       res.locals.user = currentUser;

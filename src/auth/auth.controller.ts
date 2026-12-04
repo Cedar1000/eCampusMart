@@ -121,6 +121,14 @@ export class AuthController {
     return this.authService.refreshToken(refreshToken);
   }
 
+  // Ends every session the user has: this token, their other devices' tokens
+  // and all their refresh tokens stop working
+  @Post('/logout')
+  @HttpCode(200)
+  async logout(@CurrentUser() user: User) {
+    return await this.authService.logout(user.id);
+  }
+
   @Patch('/reset-password/:resetToken')
   @HttpCode(200)
   @UsePipes(ValidationPipe)

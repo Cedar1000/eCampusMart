@@ -1,6 +1,8 @@
 import * as jsonwebtoken from 'jsonwebtoken';
 import type { Socket } from 'socket.io';
 
+import { tokenVersionOf } from 'utils/signToken';
+
 // jsonwebtoken ships without types here; verify throws on a bad or expired token
 const jwt = jsonwebtoken as unknown as {
   verify: (token: string, secret: string) => unknown;
@@ -13,19 +15,25 @@ const jwt = jsonwebtoken as unknown as {
 // checks the user still exists, as the REST middleware does
 export const socketUserId = (
   handshake: Pick<Socket['handshake'], 'auth' | 'headers'>,
-): string | null => {
+): string | null => socketSession(handshake)?.id ?? null;
+
+// The user and the token's version, which the gateway checks against the
+// user's current one so a logged-out token can't connect
+export const socketSession = (
+  handshake: Pick<Socket['handshake'], 'auth' | 'headers'>,
+): { id: string; version: number } | null => {
   const token = bearerToken(handshake);
 
   if (!token) return null;
 
   try {
     const decoded = jwt.verify(token, `${process.env.JWT_SECRET}`);
-    const id =
-      decoded && typeof decoded === 'object'
-        ? (decoded as { id?: unknown }).id
-        : null;
+    if (!decoded || typeof decoded !== 'object') return null;
 
-    return typeof id === 'string' && id ? id : null;
+    const { id } = decoded as { id?: unknown };
+    if (typeof id !== 'string' || !id) return null;
+
+    return { id, version: tokenVersionOf(decoded) };
   } catch {
     // Expired or forged
     return null;
