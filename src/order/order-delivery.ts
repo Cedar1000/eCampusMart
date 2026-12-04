@@ -9,12 +9,19 @@ import { Order } from './entities/order.entity';
 
 const HOUR_MS = 60 * 60 * 1000;
 
+// How long the seller has to accept a new order before it expires
+export const ACCEPT_WITHIN_HOURS = 48;
+
+export const getAcceptBy = (placedAt: Date) =>
+  new Date(placedAt.getTime() + ACCEPT_WITHIN_HOURS * HOUR_MS);
+
 const UNIT_MS: Record<DeliveryDurationUnit, number> = {
   [DeliveryDurationUnit.HOURS]: HOUR_MS,
   [DeliveryDurationUnit.DAYS]: 24 * HOUR_MS,
 };
 
-// Days can be any whole number, and very large ones pass the last valid date
+// Durations saved before days were limited to 14 can be any length, and very
+// long ones pass the last valid date
 const MAX_DEADLINE = Date.UTC(9999, 11, 31);
 
 interface DeliveryDuration {

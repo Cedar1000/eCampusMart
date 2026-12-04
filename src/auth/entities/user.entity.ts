@@ -94,6 +94,11 @@ export class User extends BaseEntity {
   @Column({ nullable: true, select: false })
   passwordChangedAt?: Date;
 
+  // Every token the user is given carries this. Logging out increases it, so all
+  // their earlier tokens, on every device, stop working
+  @Column({ type: 'int', default: 0, select: false })
+  tokenVersion?: number;
+
   @Column({
     nullable: true,
     select: false,
@@ -184,6 +189,7 @@ export const USER_SECRET_FIELDS = [
   'resetPinToken',
   'resetPinTokenExpires',
   'passwordChangedAt',
+  'tokenVersion',
   'passwordResetToken',
   'passwordResetTokenExpires',
   'emailChangeOtpHash',

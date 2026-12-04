@@ -32,4 +32,23 @@ describe('OrderController', () => {
   it('should be defined', () => {
     expect(controller).toBeDefined();
   });
+
+  it('completes with the code only when no token is sent', async () => {
+    const service = { complete: jest.fn(), completeWithCode: jest.fn() };
+    const orders = new OrderController(service as never, {} as never);
+    const buyer = { id: 'buyer-1' } as User;
+    const seller = { id: 'seller-1' } as User;
+
+    await orders.complete('order-1', { code: '482913' }, seller);
+    expect(service.completeWithCode).toHaveBeenCalledWith(
+      'order-1',
+      'seller-1',
+      '482913',
+    );
+    expect(service.complete).not.toHaveBeenCalled();
+
+    await orders.complete('order-1', { token: 'qr', code: '482913' }, buyer);
+    expect(service.complete).toHaveBeenCalledWith('order-1', 'buyer-1', 'qr');
+    expect(service.completeWithCode).toHaveBeenCalledTimes(1);
+  });
 });

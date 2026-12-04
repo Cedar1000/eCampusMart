@@ -29,7 +29,13 @@ export type PushData =
   | {
       type: 'order-updated';
       orderId: string;
-      action: 'placed' | 'accepted' | 'cancelled' | 'completed' | 'expired';
+      action:
+        | 'placed'
+        | 'accepted'
+        | 'declined'
+        | 'cancelled'
+        | 'completed'
+        | 'expired';
       // Only for a cancellation: who cancelled (a user id, or the store's id)
       cancelledBy?: string | null;
       cancelledByRole?: 'buyer' | 'seller' | null;

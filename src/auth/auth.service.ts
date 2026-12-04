@@ -31,6 +31,8 @@ import { EmailLoginDto, PhoneNumberLoginDto } from './dto/login.dto';
 import { UpdateRoleDto } from './dto/user-role.dto';
 
 import { signToken, refreshAccessToken } from 'utils/signToken';
+import { PushToken } from 'src/notification/entities/push-token.entity';
+import { ChatGateway } from 'src/chat/chat.gateway';
 
 import * as factory from 'utils/handlerFactory';
 import { SendOtpDto } from './dto/send-otp.dto';
@@ -101,7 +103,38 @@ export class AuthService {
     private readonly serviceStoreService: ServiceStoreService,
     private readonly clerkService: ClerkService,
     private readonly dataSource: DataSource,
+
+    @InjectRepository(PushToken)
+    private pushTokenRepo: Repository<PushToken>,
+
+    private readonly chatGateway: ChatGateway,
   ) {}
+
+  // Tokens carry the user's current tokenVersion, so they work until they log out
+  private async signTokensFor(userId: string) {
+    return signToken(userId, (await this.tokenVersionOf(userId)) ?? 0);
+  }
+
+  // Null if the user doesn't exist
+  private async tokenVersionOf(userId: string) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'tokenVersion'],
+    });
+
+    return user ? (user.tokenVersion ?? 0) : null;
+  }
+
+  // Logs the user out everywhere: every access and refresh token they've been
+  // given stops working, their chat sockets are closed, and their phones stop
+  // getting push notifications until they sign in again
+  async logout(userId: string) {
+    await this.userRepo.increment({ id: userId }, 'tokenVersion', 1);
+    await this.pushTokenRepo.delete({ userId });
+    this.chatGateway.disconnectUser(userId);
+
+    return { status: 'success', message: 'Logged out on all devices' };
+  }
 
   async signUp(signUpDto: SignUpDto) {
     const { email, lastName, firstName, phoneNumber, countryCode } = signUpDto;
@@ -176,7 +209,7 @@ export class AuthService {
       },
     );
 
-    const { token, refreshToken } = signToken(user.id);
+    const { token, refreshToken } = await this.signTokensFor(user.id);
 
     return {
       status: 'success',
@@ -244,7 +277,9 @@ export class AuthService {
       },
     );
 
-    const { token: accessToken, refreshToken } = signToken(user.id);
+    const { token: accessToken, refreshToken } = await this.signTokensFor(
+      user.id,
+    );
 
     return {
       status: 'success',
@@ -285,7 +320,9 @@ export class AuthService {
       throw new BadRequestException('Email/Number or password is incorrect');
     }
 
-    const { token: accessToken, refreshToken } = signToken(user.id);
+    const { token: accessToken, refreshToken } = await this.signTokensFor(
+      user.id,
+    );
 
     const userClone: Omit<typeof user, 'password' | 'toJSON'> & {
       password?: string | null;
@@ -331,7 +368,9 @@ export class AuthService {
       throw new UnauthorizedException('Your account is not active!');
     }
 
-    const { token: accessToken, refreshToken } = signToken(user.id);
+    const { token: accessToken, refreshToken } = await this.signTokensFor(
+      user.id,
+    );
 
     await this.userRepo.update({ id: user.id }, { lastLoggedIn: new Date() });
 
@@ -448,7 +487,9 @@ export class AuthService {
 
     // await sendEmail(options);
 
-    const { token: accessToken, refreshToken } = signToken(user.id);
+    const { token: accessToken, refreshToken } = await this.signTokensFor(
+      user.id,
+    );
 
     return {
       status: 'success',
@@ -489,7 +530,8 @@ export class AuthService {
 
     await this.userRepo.update({ id: user_id }, { password: passwordHash });
 
-    const { token: accessToken, refreshToken } = signToken(user_id);
+    const { token: accessToken, refreshToken } =
+      await this.signTokensFor(user_id);
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { password, ...safeUser } = user;
@@ -504,8 +546,11 @@ export class AuthService {
 
   async refreshToken(refreshTokenInput: string) {
     try {
-      const { token: newAccessToken, userId } =
-        await refreshAccessToken(refreshTokenInput);
+      const {
+        token: newAccessToken,
+        userId,
+        version,
+      } = await refreshAccessToken(refreshTokenInput);
 
       // Verify user still exists
       const user = await this.userRepo.findOne({
@@ -514,6 +559,11 @@ export class AuthService {
 
       if (!user) {
         throw new NotFoundException('User not found');
+      }
+
+      // Logged out since this refresh token was made
+      if (version !== (await this.tokenVersionOf(userId))) {
+        throw new UnauthorizedException('Invalid refresh token');
       }
 
       if (!user.isActive) {

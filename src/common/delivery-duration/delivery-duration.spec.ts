@@ -50,7 +50,7 @@ describe('delivery duration', () => {
       [72, 'hours'],
       [1, 'days'],
       [5, 'days'],
-      [100, 'days'],
+      [14, 'days'],
     ])('accepts %s %s', async (deliveryDuration, deliveryDurationUnit) => {
       const duration = { deliveryDuration, deliveryDurationUnit };
 
@@ -66,7 +66,8 @@ describe('delivery duration', () => {
       [1.5, 'days'],
       [0, 'days'],
       [-1, 'days'],
-      [2147483648, 'days'],
+      [15, 'days'],
+      [100, 'days'],
       [null, 'days'],
       [24, null],
       [2, 'weeks'],

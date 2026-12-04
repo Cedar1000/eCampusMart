@@ -3,6 +3,8 @@ export enum OrderStatus {
   PENDING = 'pending',
   // Being delivered, until its expiresAt
   ACCEPTED = 'accepted',
+  // Refused by the seller while pending
+  DECLINED = 'declined',
   COMPLETED = 'completed',
   CANCELLED = 'cancelled',
   EXPIRED = 'expired',

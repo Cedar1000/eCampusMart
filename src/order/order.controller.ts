@@ -22,10 +22,10 @@ import { CreateOrderDto } from './dto/create-order.dto';
 import { CompleteOrderDto } from './dto/complete-order.dto';
 import { RateOrderDto } from './dto/rate-order.dto';
 import { OrderRatingService } from './order-rating.service';
-import { IncludeOrderRatingsInterceptor } from './interceptors/include-order-ratings.interceptor';
 import { ActiveProductGuard } from './guards/active-product.guard';
 import { IncludePartiesInterceptor } from 'src/common/interceptors/include-parties.interceptor';
 import { FormatOrderAmountInterceptor } from './interceptors/format-order-amount.interceptor';
+import { IncludeOrderRatingsInterceptor } from './interceptors/include-order-ratings.interceptor';
 
 @Controller('orders')
 export class OrderController {
@@ -66,18 +66,27 @@ export class OrderController {
     return this.orderService.accept(id, user.id);
   }
 
+  // The seller only, instead of accepting
+  @Patch(':id/decline')
+  decline(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
+    return this.orderService.decline(id, user.id);
+  }
+
   @Patch(':id/cancel')
   cancel(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() user: User) {
     return this.orderService.cancel(id, user.id);
   }
 
+  // The buyer completes with the seller's QR token or handover code
   @Patch(':id/complete')
   complete(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() payload: CompleteOrderDto,
     @CurrentUser() user: User,
   ) {
-    return this.orderService.complete(id, user.id, payload.token);
+    return payload.token
+      ? this.orderService.complete(id, user.id, payload.token)
+      : this.orderService.completeWithCode(id, user.id, payload.code!);
   }
 
   // Only an expired order, and only from the caller's own list

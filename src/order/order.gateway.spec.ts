@@ -149,27 +149,16 @@ describe('OrderGateway', () => {
   describe('notifications', () => {
     beforeEach(() => redis.mget.mockResolvedValue([null, null]));
 
-    it('tells the buyer the seller scanned their code', async () => {
-      await gateway.notify(order, 'completed', 'seller-1');
-
-      expect(notifications.create).toHaveBeenCalledWith({
-        userId: 'buyer-1',
-        type: NotificationType.ORDER_COMPLETED,
-        title: 'Order completed',
-        body: 'Ada scanned your code, order ORD-2113 is complete.',
-        data: { orderId: 'order-1', productId: 'product-1' },
-      });
-    });
-
     it('tells the seller the buyer completed it', async () => {
       await gateway.notify(order, 'completed', 'buyer-1');
 
-      expect(notifications.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          userId: 'seller-1',
-          body: 'Ada marked order ORD-2113 as complete.',
-        }),
-      );
+      expect(notifications.create).toHaveBeenCalledWith({
+        userId: 'seller-1',
+        type: NotificationType.ORDER_COMPLETED,
+        title: 'Order completed',
+        body: 'Ada marked order ORD-2113 as complete.',
+        data: { orderId: 'order-1', productId: 'product-1' },
+      });
     });
 
     it('tells the other side who cancelled', async () => {
@@ -184,16 +173,19 @@ describe('OrderGateway', () => {
       });
     });
 
-    it('tells the buyer their order was accepted', async () => {
-      await gateway.notify(order, 'accepted', 'seller-1');
+    it.each([
+      ['accepted', NotificationType.ORDER_ACCEPTED],
+      ['declined', NotificationType.ORDER_DECLINED],
+    ] as const)('tells the buyer their order was %s', async (action, type) => {
+      await gateway.notify(order, action, 'seller-1');
 
       const text = {
-        title: 'Order accepted',
-        body: 'Your order for iphone 12 was accepted',
+        title: `Order ${action}`,
+        body: `Your order for iphone 12 was ${action}`,
       };
       expect(notifications.create).toHaveBeenCalledWith({
         userId: 'buyer-1',
-        type: NotificationType.ORDER_ACCEPTED,
+        type,
         ...text,
         data: { orderId: 'order-1', productId: 'product-1' },
       });

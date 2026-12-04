@@ -1,0 +1,17 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/logout"
+  method: POST
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: text
+    content: |-
+      {
+          "status": "success",
+          "message": "Logged out on all devices"
+      }
+order: 1000

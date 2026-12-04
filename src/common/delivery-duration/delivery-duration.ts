@@ -11,8 +11,7 @@ export enum DeliveryDurationUnit {
 
 export const DELIVERY_DURATION_HOURS = [24, 48, 72];
 
-// The largest value the integer column can hold
-const MAX_DELIVERY_DURATION = 2147483647;
+export const MAX_DELIVERY_DURATION_DAYS = 14;
 
 // Which durations are allowed depends on the unit sent with them
 @ValidatorConstraint({ name: 'isDeliveryDuration' })
@@ -22,13 +21,13 @@ export class IsDeliveryDuration implements ValidatorConstraintInterface {
 
     if (this.isInHours(object)) return DELIVERY_DURATION_HOURS.includes(value);
 
-    return value >= 1 && value <= MAX_DELIVERY_DURATION;
+    return value >= 1 && value <= MAX_DELIVERY_DURATION_DAYS;
   }
 
   defaultMessage({ object }: ValidationArguments) {
     return this.isInHours(object)
       ? `deliveryDuration in hours must be one of: ${DELIVERY_DURATION_HOURS.join(', ')}`
-      : 'deliveryDuration must be a whole number of at least 1';
+      : `deliveryDuration in days must be a whole number from 1 to ${MAX_DELIVERY_DURATION_DAYS}`;
   }
 
   private isInHours(object: object) {

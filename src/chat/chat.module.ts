@@ -38,5 +38,6 @@ import { NotificationModule } from 'src/notification/notification.module';
     MessageSubscriber,
     MessageListingsService,
   ],
+  exports: [ChatGateway],
 })
 export class ChatModule {}
