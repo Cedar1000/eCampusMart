@@ -32,7 +32,8 @@ response:
             "ratingsAverage": 0,
             "ratingsCount": 0,
             "isOnline": false,
-            "createdAt": "2026-10-03T12:05:09.097Z"
+            "createdAt": "2026-10-03T12:05:09.097Z",
+            "email": "ada@example.com"
           },
           {
             "id": "3c5e7a19-2b4d-4f6a-8e1c-9d0b7a6f5e42",
@@ -44,7 +45,8 @@ response:
             "ratingsAverage": 4.5,
             "ratingsCount": 2,
             "isOnline": true,
-            "createdAt": "2026-09-21T08:14:30.512Z"
+            "createdAt": "2026-09-21T08:14:30.512Z",
+            "email": "Adaeze.Eze@x.com"
           }
         ]
       }

@@ -1,6 +1,6 @@
 $kind: http-request
 description: |-
-  Lists users, 10 a page by default (`page`, `limit`). Other users come back with only their public fields: `id`, `firstName`, `lastName`, `photo`, `campusId`, `bio`, `ratingsAverage`, `ratingsCount`, `isOnline` and `createdAt`. Their email and phone number are never returned, even when you search by email. Only your own entry shows everything.
+  Lists users, 10 a page by default (`page`, `limit`). Other users come back with only their public fields: `id`, `firstName`, `lastName`, `photo`, `campusId`, `bio`, `ratingsAverage`, `ratingsCount`, `isOnline` and `createdAt`. Only your own entry shows everything.
 
   **Search by email.** Two ways, both enabled or disabled in Params:
 
@@ -9,13 +9,19 @@ description: |-
   | Exact | `?email=ada@example.com` | That email exactly. Case-sensitive. Commas separate several: `?email=a@x.com,b@x.com` |
   | Partial | `?search=email,ada` | Any email containing `ada`, any case: `Ada@Example.com`, `ada.obi@x.com` |
 
-  - **Use the partial form for a user typing an email.** Accounts made at sign up keep the email as it was typed, so `Ada@Example.com` won't match an exact `?email=ada@example.com`. The partial form ignores case.
+  **Emails in the response:** a user found by an email search also has `email` in the response. That applies to the exact and partial forms alike.
+  - In a search that combines fields, like `?search=email,ada-firstName,bo`, only users whose own email matches the email part show it. Someone found by first name alone doesn't.
+  - An ordinary list, or a search on other fields, never shows other users' emails.
+  - Phone numbers are never shown.
+
+  **Notes:**
+  - **Use the partial form for a user typing an email.** Accounts made at sign up before the email fix may keep capitals, so `Ada@Example.com` won't match an exact `?email=ada@example.com`. The partial form ignores case.
   - **The partial search can't contain `-`,** because a hyphen separates searches. `search=email,ada-obi@x.com` is cut into `ada` plus an invalid second part, and fails. For an email with a hyphen, use the exact form, or only the part before the hyphen.
   - **Encode `+`** in a query string as `%2B`, e.g. `?email=ada%2Btest@x.com`, or it's read as a space. Most HTTP clients do this when you pass params separately.
   - **Combining:** `?search=email,ada&campusId=…` finds matching users on that campus.
   - **No match:** still 200, with `data: []` and `total: 0`.
 
-  `GET /auth/users/search?q=…` is a separate endpoint. It matches name, email or phone number in one go, needs at least 2 characters, and only returns active users.
+  `GET /auth/users/search?q=…` is a separate endpoint. It matches name, email or phone number in one go, needs at least 2 characters, only returns active users, and never returns emails.
 url: "{{URL}}/auth/users?limit=20"
 method: GET
 queryParams:

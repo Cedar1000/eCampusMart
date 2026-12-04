@@ -32,7 +32,8 @@ response:
             "ratingsAverage": 0,
             "ratingsCount": 0,
             "isOnline": false,
-            "createdAt": "2026-10-03T12:05:09.097Z"
+            "createdAt": "2026-10-03T12:05:09.097Z",
+            "email": "ada@example.com"
           }
         ]
       }

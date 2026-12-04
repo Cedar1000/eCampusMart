@@ -83,6 +83,25 @@ const LOGIN_USER_FIELDS: (keyof User)[] = [
 const hashOtp = (userId: string, otp: number | string) =>
   crypto.createHash('sha256').update(`${userId}:${otp}`).digest('hex');
 
+// Whether an email matches what a user list query searched for: one of the
+// ?email= values exactly, or contains a ?search=email,<term> term in any case
+// (the same matching the list uses). Matches nothing when the query didn't
+// search by email
+export const emailSearchOf = (query: Partial<IQuery>) => {
+  // Filters on any column arrive as extra query keys
+  const { email } = query as { email?: unknown };
+  const exact = typeof email === 'string' ? email.split(',') : [];
+  const partial = (query.search ?? '')
+    .split('-')
+    .map((part) => part.split(','))
+    .filter(([field, term]) => field === 'email' && !!term)
+    .map(([, term]) => term.toLowerCase());
+
+  return (value: string) =>
+    exact.includes(value) ||
+    partial.some((term) => value.toLowerCase().includes(term));
+};
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -859,14 +878,22 @@ export class AuthService {
     return { status: 'success', message: 'Account deactivated successfully' };
   }
 
+  // Other users' emails stay hidden, except when the query searched by email:
+  // a user whose email matches what was searched (?email= or
+  // ?search=email,…) is shown with it
   async findAll(query: Partial<IQuery>, viewerId: string) {
     const result = await factory.getAll(this.userRepo, query);
+    const matchesSearch = emailSearchOf(query);
 
     return {
       ...result,
-      data: (result.data as User[]).map((user) =>
-        this.visibleTo(user, viewerId),
-      ),
+      data: (result.data as User[]).map((user) => {
+        const shown = this.visibleTo(user, viewerId);
+
+        return user.id !== viewerId && user.email && matchesSearch(user.email)
+          ? { ...shown, email: user.email }
+          : shown;
+      }),
     };
   }
 
