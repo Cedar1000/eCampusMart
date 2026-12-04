@@ -1,0 +1,49 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/users?search=email,ada"
+  method: GET
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "message": "Get All successful!",
+        "total": 2,
+        "nextPage": null,
+        "prevPage": null,
+        "count": 2,
+        "pages": 1,
+        "currentPage": 1,
+        "data": [
+          {
+            "id": "91a8ea62-98ce-4168-9a4a-61fc93aaf2dc",
+            "firstName": "Ada",
+            "lastName": "Obi",
+            "photo": null,
+            "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+            "bio": null,
+            "ratingsAverage": 0,
+            "ratingsCount": 0,
+            "isOnline": false,
+            "createdAt": "2026-10-03T12:05:09.097Z"
+          },
+          {
+            "id": "3c5e7a19-2b4d-4f6a-8e1c-9d0b7a6f5e42",
+            "firstName": "Adaeze",
+            "lastName": "Eze",
+            "photo": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/adaeze.jpg",
+            "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+            "bio": "Final year, selling textbooks",
+            "ratingsAverage": 4.5,
+            "ratingsCount": 2,
+            "isOnline": true,
+            "createdAt": "2026-09-21T08:14:30.512Z"
+          }
+        ]
+      }
+order: 2000

@@ -1,0 +1,24 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/users?email=nobody@example.com"
+  method: GET
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "message": "Get All successful!",
+        "total": 0,
+        "nextPage": null,
+        "prevPage": null,
+        "count": 0,
+        "pages": 0,
+        "currentPage": 1,
+        "data": []
+      }
+order: 3000
