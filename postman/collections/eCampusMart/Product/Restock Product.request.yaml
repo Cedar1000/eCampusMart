@@ -1,0 +1,33 @@
+$kind: http-request
+description: |-
+  Adds units to one of your products and pays for them from your wallet. Only the product's owner can restock it.
+
+  **Fee:** the same as uploading, ₦100 per unit. For example, restocking 3 units costs ₦300.
+  - It's taken from your wallet in one step with the stock change: if anything fails, nothing is charged.
+  - A `restock` debit appears in your wallet transactions, and you get a "Wallet debited" notification.
+
+  **Body:** `quantity` is the number of units to add, a whole number from 1 to 10000. The units are added to what's left, not used to replace it.
+
+  **Status:** a product that sold out (`out-of-stock`) goes back to `active`. Only `active` and `out-of-stock` products can be restocked. Others, such as products of a deleted account, return 400.
+
+  **Errors:**
+  - 400 for an invalid `quantity`, or a product that can't be restocked.
+  - 403 if your wallet balance is too low, or the product isn't yours.
+  - 404 for an unknown product, or if you have no wallet.
+
+  Product edits (**Update Product**) can no longer change `quantity`, so this is the only way to add stock.
+url: "{{URL}}/products/7b9bf9c9-48e4-42f5-9004-4b4501f197cc/restock"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "quantity": 3
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+settings: {}
+examples: ./.resources/Restock Product.resources/examples
+order: 9000

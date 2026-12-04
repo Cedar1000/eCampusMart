@@ -1,6 +1,8 @@
 $kind: http-request
 description: |-
   Updates your product. To change the delivery duration of a product outside a store, send deliveryDuration and deliveryDurationUnit together. deliveryDurationUnit is "hours" or "days". In hours, deliveryDuration must be 24, 48 or 72. In days, it can be any whole number from 1 to 14. For a product already in a store, both are ignored if valid and it keeps its delivery duration. Invalid or incomplete values still return 400. Moving a product into a store with storeId gives it that store's category and delivery duration; 400 if the store has no delivery duration.
+
+  quantity can't be changed here: sending it returns 400. Add stock with Restock Product, which charges the per-unit fee.
 url: "{{URL}}/products/a8f0cd8f-dbc1-42ea-b321-16d770683198"
 method: PATCH
 body:
@@ -11,7 +13,6 @@ body:
         "description": "test desc",
         "categoryId": "29385f1f-d11b-462d-80bb-80f32ba72884",
         "price": 65000,
-        "quantity": 3,
         "condition": "brand-new", //fairly-used
         "deliveryDuration": 24, //hours: 24, 48 or 72. days: any whole number from 1 to 14
         "deliveryDurationUnit": "hours", //days

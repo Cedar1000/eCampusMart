@@ -19,6 +19,7 @@ export enum TransactionDescription {
   WITHDRAW = 'withdraw',
   TRANSFER = 'transfer',
   PRODUCT_UPLOAD = 'product-upload',
+  RESTOCK = 'restock',
   HOUSING_UPLOAD = 'housing-upload',
   STORE_SUBSCRIPTION = 'store-subscription',
 }

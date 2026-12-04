@@ -33,6 +33,7 @@ import {
 } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
 import { PRODUCT_FEE_PER_UNIT } from 'src/fees/fees.constants';
+import { ProductStatus } from './enums/product-status.enum';
 
 @Injectable()
 export class ProductService {
@@ -136,6 +137,99 @@ export class ProductService {
     });
 
     return created;
+  }
+
+  // Adds units to the owner's product and charges the same fee per unit as
+  // uploading, from their wallet. A product that sold out goes back on sale
+  async restock(id: string, userId: string, quantity: number) {
+    const fee = this.getUploadAmount(quantity);
+    const reference = generateReference();
+
+    const product = await this.dataSource.transaction(async (manager) => {
+      const wallet = await manager.findOne(Wallet, {
+        where: { userId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!wallet) throw new NotFoundException('User does not have a wallet');
+
+      const beforeBalance = Number(wallet.balance);
+
+      if (beforeBalance < fee) {
+        throw new ForbiddenException(
+          'Insufficient wallet balance to restock product',
+        );
+      }
+
+      // Conditional and in one statement, so it can't race an order taking stock
+      const restocked = await manager
+        .createQueryBuilder()
+        .update(Product)
+        .set({
+          quantity: () => 'quantity + :quantity',
+          status: ProductStatus.ACTIVE,
+        })
+        .where('id = :id AND "userId" = :userId AND status IN (:...statuses)', {
+          id,
+          userId,
+          quantity,
+          statuses: [ProductStatus.ACTIVE, ProductStatus.OUT_OF_STOCK],
+        })
+        .execute();
+
+      if (!restocked.affected) {
+        const existing = await manager.findOne(Product, {
+          where: { id },
+          select: ['id', 'userId'],
+        });
+
+        if (!existing) throw new NotFoundException('Product not found');
+        if (existing.userId !== userId) {
+          throw new ForbiddenException('You can only modify your own products');
+        }
+        throw new BadRequestException(
+          'This product can no longer be restocked',
+        );
+      }
+
+      const afterBalance = beforeBalance - fee;
+      wallet.balance = afterBalance;
+      await manager.save(Wallet, wallet);
+
+      await manager.save(
+        Transaction,
+        manager.create(Transaction, {
+          walletId: wallet.id,
+          amount: fee,
+          type: TransactionType.DEBIT,
+          status: TransactionStatus.SUCCESS,
+          reference,
+          description: TransactionDescription.RESTOCK,
+          currency: wallet.currency,
+          beforeBalance,
+          afterBalance,
+          expiresAt: new Date(),
+        }),
+      );
+
+      return await manager.findOneOrFail(Product, { where: { id } });
+    });
+
+    // After the commit, so a refused restock doesn't leave a notification
+    await this.notificationService.create({
+      userId,
+      type: NotificationType.WALLET_DEBITED,
+      title: 'Wallet debited',
+      body: `${formatNaira(fee)} restock fee debited.`,
+      data: { reference, amount: fee / 100, productId: id },
+    });
+
+    return {
+      status: 'success',
+      message: 'Product restocked',
+      data: product,
+      transaction: { reference, amount: fee / 100, quantity },
+    };
   }
 
   async findAll(query: IQuery) {

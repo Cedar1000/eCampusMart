@@ -11,12 +11,14 @@ import {
   UseInterceptors,
   ParseUUIDPipe,
   BadRequestException,
+  HttpCode,
 } from '@nestjs/common';
 
 import { ProductService } from './product.service';
 
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { RestockProductDto } from './dto/restock-product.dto';
 
 import type IQuery from 'interfaces/query.Interface';
 import { CurrentUser } from 'src/auth/decorators/get-current-user.decorator';
@@ -113,9 +115,29 @@ export class ProductController {
   ) {
     const { storeId } = updateProductDto;
 
+    // Stock is only added through restock, which charges the fee per unit
+    if (updateProductDto.quantity !== undefined) {
+      throw new BadRequestException(
+        'quantity can only be changed by restocking: use POST /products/:id/restock',
+      );
+    }
+
     if (storeId) updateProductDto.isStoreProduct = true;
 
     return this.productService.update(id, updateProductDto);
+  }
+
+  // Adds units to the product and charges the upload fee per unit from the
+  // owner's wallet
+  @Post(':id/restock')
+  @HttpCode(200)
+  @UseGuards(ValidProductOwnerGuard)
+  restock(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() { quantity }: RestockProductDto,
+    @CurrentUser() user: User,
+  ) {
+    return this.productService.restock(id, user.id, quantity);
   }
 
   @Delete(':id')

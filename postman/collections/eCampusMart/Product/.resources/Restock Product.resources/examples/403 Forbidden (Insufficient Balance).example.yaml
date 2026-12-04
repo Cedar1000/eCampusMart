@@ -1,0 +1,24 @@
+$kind: http-example
+request:
+  url: "{{URL}}/products/7b9bf9c9-48e4-42f5-9004-4b4501f197cc/restock"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "quantity": 3
+      }
+response:
+  statusCode: 403
+  statusText: Forbidden
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "Insufficient wallet balance to restock product",
+          "error": "Forbidden",
+          "statusCode": 403
+      }
+order: 4000

@@ -1,0 +1,51 @@
+$kind: http-example
+request:
+  url: "{{URL}}/products/7b9bf9c9-48e4-42f5-9004-4b4501f197cc/restock"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "quantity": 3
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "message": "Product restocked",
+        "data": {
+          "id": "7b9bf9c9-48e4-42f5-9004-4b4501f197cc",
+          "createdAt": "2026-10-03T12:05:09.097Z",
+          "updatedAt": "2026-12-04T15:20:00.000Z",
+          "name": "aldo men shoes",
+          "userId": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3",
+          "description": "test desc",
+          "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+          "price": 65000,
+          "quantity": 3,
+          "viewCount": 0,
+          "favoriteCount": 0,
+          "slug": "aldo-men-shoes",
+          "isStoreProduct": false,
+          "storeCategoryId": null,
+          "categoryId": "29385f1f-d11b-462d-80bb-80f32ba72884",
+          "storeId": null,
+          "listingId": "LST-V7L5-3W",
+          "status": "active",
+          "condition": "brand-new",
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours"
+        },
+        "transaction": {
+          "reference": "ref_a1b2c3d4e5",
+          "amount": 300,
+          "quantity": 3
+        }
+      }
+order: 1000
