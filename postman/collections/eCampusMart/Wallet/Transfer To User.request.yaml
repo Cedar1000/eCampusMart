@@ -1,0 +1,36 @@
+$kind: http-request
+description: |-
+  Sends money from the logged-in user's wallet to another user's wallet.
+
+  **Body:**
+  - `recipientId`: the receiving user's id. They must have an active account. You can't send to yourself.
+  - `amount`: in naira, from ₦1 to ₦10,000,000. Anything past 2 decimal places is rounded to the nearest kobo. Out-of-range errors quote kobo: "must not be less than 100" means ₦1.
+  - `pin`: the sender's 4-digit transaction PIN.
+
+  **What happens:**
+  - Both wallets change together: if anything fails, no money moves.
+  - The sender gets a `transfer` debit and the recipient a `transfer` credit in their transactions. Each shows the other person as `counterpartyName`.
+  - After the money has moved, the recipient gets a `transfer-received` notification in their list and a push. Its title is "Money received" and its body "Ada Obi sent you ₦5,000.". Its `data` has `reference`, `amount` (naira), `senderId` and `senderName`. Tapping it should open the wallet.
+  - `data.reference` in the response is the sender's debit, and `data.amount` is in naira.
+
+  **Errors:**
+  - 400: not enough balance, sending to yourself, wrong PIN, no transaction PIN yet, or an invalid body.
+  - 403: PIN locked after 5 wrong tries, for 30 minutes. The body has `lockedUntil` and `remainingSeconds`.
+  - 404: the recipient doesn't exist or isn't active, or a wallet is missing.
+url: "{{URL}}/wallet/transfer"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "recipientId": "91a8ea62-98ce-4168-9a4a-61fc93aaf2dc",
+        "amount": 5000,
+        "pin": "1234"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+settings: {}
+examples: ./.resources/Transfer To User.resources/examples
+order: 4000

@@ -15,6 +15,7 @@ export enum NotificationType {
   WALLET_FUNDED = 'wallet-funded',
   WALLET_DEBITED = 'wallet-debited',
   WALLET_REFUNDED = 'wallet-refunded',
+  TRANSFER_RECEIVED = 'transfer-received',
   SUBSCRIPTION_UPDATED = 'subscription-updated',
   FREE_PLAN_ENDING = 'free-plan-ending',
 }

@@ -52,6 +52,14 @@ export type PushData =
       reference: string;
       amount: number;
     }
+  // Money another user sent to this user's wallet
+  | {
+      type: 'transfer-received';
+      reference: string;
+      amount: number;
+      senderId: string;
+      senderName: string;
+    }
   | { type: 'subscription-updated'; storeId: string; status: string }
   | { type: 'free-plan-ending'; storeId: string; stage: '3d' | '1d' | 'ended' }
   // orderId is null for a service store review

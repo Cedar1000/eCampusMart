@@ -6,7 +6,6 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 
 import axios, { AxiosError } from 'axios';
@@ -48,6 +47,13 @@ interface PaystackInitializeResponse {
   data?: Record<string, unknown>;
 }
 
+import {
+  NotificationService,
+  formatNaira,
+} from 'src/notification/notification.service';
+import { NotificationType } from 'src/notification/entities/notification.entity';
+import { PushService } from 'src/notification/push.service';
+
 @Injectable()
 export class WalletService {
   constructor(
@@ -66,6 +72,10 @@ export class WalletService {
     private readonly configService: ConfigService,
 
     private readonly dataSource: DataSource,
+
+    private readonly notificationService: NotificationService,
+
+    private readonly pushService: PushService,
   ) {}
 
   async getBanks() {
@@ -183,7 +193,8 @@ export class WalletService {
         });
       }
 
-      throw new UnauthorizedException('Transaction PIN is incorrect');
+      // Not 401: the app signs the user out on a 401
+      throw new BadRequestException('Transaction PIN is incorrect');
     }
 
     await this.userRepository.update(userId, {
@@ -256,7 +267,8 @@ export class WalletService {
         ...(attempts >= 5 && { pinOtp: null, pinOtpExpiration: null }),
       });
 
-      throw new UnauthorizedException('PIN reset code is incorrect');
+      // Not 401: the app signs the user out on a 401
+      throw new BadRequestException('PIN reset code is incorrect');
     }
 
     const resetPinToken = randomBytes(32).toString('hex');
@@ -393,11 +405,60 @@ export class WalletService {
       return { debit, credit };
     });
 
+    // After the commit, so a refused transfer sends nothing. Neither can throw,
+    // so a failed notification never undoes a transfer that went through
+    await this.notifyTransferReceived({
+      recipientId,
+      senderId,
+      senderName,
+      amount,
+      reference: result.credit.reference,
+    });
+
     return {
       status: 'success',
       message: 'Transfer sent',
       data: { reference: result.debit.reference, amount: amount / 100 },
     };
+  }
+
+  // Tells the recipient, in their notifications list and with a push
+  private async notifyTransferReceived({
+    recipientId,
+    senderId,
+    senderName,
+    amount,
+    reference,
+  }: {
+    recipientId: string;
+    senderId: string;
+    senderName: string;
+    amount: number;
+    reference: string;
+  }) {
+    const from = senderName || 'Someone';
+    const title = 'Money received';
+    const body = `${from} sent you ${formatNaira(amount)}.`;
+    const data = {
+      reference,
+      amount: amount / 100,
+      senderId,
+      senderName: from,
+    };
+
+    await this.notificationService.create({
+      userId: recipientId,
+      type: NotificationType.TRANSFER_RECEIVED,
+      title,
+      body,
+      data,
+    });
+
+    await this.pushService.send([recipientId], {
+      title,
+      body,
+      data: { type: 'transfer-received', ...data },
+    });
   }
 
   async withdraw(

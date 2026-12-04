@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{URL}}/wallet/transfer"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "recipientId": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3",
+          "amount": 5000,
+          "pin": "1234"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "You cannot transfer to yourself",
+          "error": "Bad Request",
+          "statusCode": 400
+      }
+order: 3000

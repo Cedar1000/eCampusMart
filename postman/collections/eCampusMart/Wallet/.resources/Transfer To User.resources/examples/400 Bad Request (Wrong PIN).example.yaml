@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{URL}}/wallet/transfer"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "recipientId": "91a8ea62-98ce-4168-9a4a-61fc93aaf2dc",
+          "amount": 5000,
+          "pin": "0000"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "Transaction PIN is incorrect",
+          "error": "Bad Request",
+          "statusCode": 400
+      }
+order: 5000

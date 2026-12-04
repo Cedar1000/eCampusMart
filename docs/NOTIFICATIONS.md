@@ -133,6 +133,21 @@ A top-up was credited to the user's wallet. It's sent once per top-up.
 
 **Opens:** the wallet.
 
+### `transfer-received`
+
+Another user sent money to this user's wallet with `POST /wallet/transfer`. It's sent once per transfer, only after the money has moved.
+
+| Field        | Meaning                                                  |
+| ------------ | -------------------------------------------------------- |
+| `reference`  | The reference of the credit in the recipient's wallet    |
+| `amount`     | The amount received, in naira                            |
+| `senderId`   | The sender's user id                                     |
+| `senderName` | The sender's first and last name, or "Someone" if unset  |
+
+**Example:** title "Money received", body "Ada Obi sent you ₦5,000."
+
+**Opens:** the wallet.
+
 ### `subscription-updated`
 
 A store subscription event that also sends an email: activated, renewal reminder, not renewing, cancelled or renewal failed. The title and body are the email's subject and text.
@@ -238,6 +253,7 @@ Show `title` and `body`, with `createdAt` as the time. Use `type` and `data` to 
 | `review-received`      | Someone reviews the user or their store                    | The reviewed user, or the store's owner           | `orderId` (`null` for a service store), `stars`; from `POST /review` also `reviewId`, `receiverId`, `receiverType`; from the older order rating, `ratingId` | "New review", "Ada rated you 5 stars"                                                           |
 | `wallet-funded`        | A top-up is credited                                       | The wallet owner                                  | `reference`, `amount`                                              | "Wallet funded", "Paystack confirmed your ₦5,000 top-up. It's ready to spend."                  |
 | `wallet-debited`       | A product or housing listing fee is taken                  | The lister                                        | `reference`, `amount`, `productId` or `housingId`                  | "Wallet debited", "₦300 listing fee debited."                                                   |
+| `transfer-received`    | Another user sends money to the user's wallet              | The recipient                                     | `reference`, `amount`, `senderId`, `senderName`                    | "Money received", "Ada Obi sent you ₦5,000."                                                    |
 | `subscription-updated` | A store's plan changes (paid, failed, renewing, cancelled) | The store's owner                                 | `storeId`, `status`                                                | Same as the email, e.g. "Subscription will not renew", "Your subscription for Ada Cuts …"       |
 | `free-plan-ending`     | A store's free plan ends in 3 days, 1 day, or has ended    | The store's owner                                 | `storeId`, `stage` (`3d`, `1d` or `ended`)                         | Same as the email, e.g. "Your free plan ends tomorrow", "Your free plan for Ada Cuts ends on …" |
 
