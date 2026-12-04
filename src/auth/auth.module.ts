@@ -19,6 +19,8 @@ import { Service } from 'src/service/entities/service.entity';
 import { ServiceStore } from 'src/service-store/entities/service-store.entity';
 import { Housing } from 'src/housing/entities/housing.entity';
 import { TransactionPinStatusInterceptor } from './interceptors/transaction-pin-status.interceptor';
+import { PushToken } from 'src/notification/entities/push-token.entity';
+import { ChatModule } from 'src/chat/chat.module';
 
 @Module({
   imports: [
@@ -30,10 +32,12 @@ import { TransactionPinStatusInterceptor } from './interceptors/transaction-pin-
       Service,
       ServiceStore,
       Housing,
+      PushToken,
     ]),
     WalletModule,
     ProductStoreModule,
     ServiceStoreModule,
+    ChatModule,
   ],
   controllers: [AuthController],
   providers: [

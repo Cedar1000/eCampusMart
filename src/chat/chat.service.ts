@@ -546,14 +546,22 @@ export class ChatService {
     return recipients;
   }
 
-  // Ids of the user's product and service stores, or null if the user doesn't exist
-  async findUserStoreIds(userId: string) {
+  // Ids of the user's product and service stores, or null if the user doesn't
+  // exist, or has logged out since the token with this tokenVersion was made
+  async findUserStoreIds(userId: string, tokenVersion?: number) {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['id'],
+      select: ['id', 'tokenVersion'],
     });
 
     if (!user) return null;
+
+    if (
+      tokenVersion !== undefined &&
+      tokenVersion !== (user.tokenVersion ?? 0)
+    ) {
+      return null;
+    }
 
     const [productStores, serviceStores] = await Promise.all([
       this.productStoreRepo.find({ where: { userId }, select: ['id'] }),

@@ -20,7 +20,7 @@ import {
   onlineIdsOf as onlineIds,
 } from './chat.service';
 import { ChatExceptionFilter } from './filters/chat-exception.filter';
-import { socketUserId } from './socket-auth';
+import { socketSession } from './socket-auth';
 import { MessageListingsService } from './message-listings.service';
 import { CreateChatDto } from './dto/create-chat.dto';
 import { MarkAsReadDto } from './dto/mark-as-read.dto';
@@ -36,6 +36,7 @@ interface ChatSocketData {
 type ChatSocket = Socket<any, any, any, ChatSocketData>;
 
 const onlineUserKey = (userId: string) => `user-${userId}`;
+const sessionRoom = (userId: string) => `session-${userId}`;
 
 // The global ValidationPipe only covers HTTP, so gateways need their own. It goes on
 // @MessageBody only: a class-level pipe would also run on the @ConnectedSocket param
@@ -64,24 +65,30 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       console.log(`Client connected: ${client.id}`);
 
-      const userid = socketUserId(client.handshake);
+      const session = socketSession(client.handshake);
 
-      if (!userid) {
+      if (!session) {
         console.log('No valid token or userid, disconnecting client');
         client.disconnect(true);
         return;
       }
 
-      const stores = await this.chatService.findUserStoreIds(userid);
+      const userid = session.id;
+      const stores = await this.chatService.findUserStoreIds(
+        userid,
+        session.version,
+      );
 
       if (!stores) {
-        console.log('User not found, disconnecting client');
+        console.log('User not found or logged out, disconnecting client');
         client.disconnect(true);
         return;
       }
 
       client.data.userId = userid;
       client.data.stores = stores;
+      // So disconnectUser can find every socket the user has open
+      await client.join(sessionRoom(userid));
 
       // Stores get the same key as users so emitToUser reaches messages sent to a store
       const pipeline = this.redisClient.pipeline();
@@ -103,6 +110,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       console.error('Connection setup failed:', error);
       client.disconnect(true);
     }
+  }
+
+  // Closes every socket the user has open, e.g. when they log out; each one
+  // goes through handleDisconnect, so they're shown offline
+  disconnectUser(userId: string) {
+    this.server.in(sessionRoom(userId)).disconnectSockets(true);
   }
 
   async handleDisconnect(client: ChatSocket) {
