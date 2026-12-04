@@ -10,6 +10,7 @@ import { DuplicateEmailGuard } from './guards/duplicate-email.guard';
 import { ValidCampusGuard } from './guards/valid-campus.guard';
 import { UniquePhoneNumberGuard } from './guards/unique-phone-number.guard';
 import { UnverifiedAccountsSweep } from './unverified-accounts.sweep';
+import { LowercaseEmailsFix } from './lowercase-emails.fix';
 import { WalletModule } from 'src/wallet/wallet.module';
 import { ProductStoreModule } from 'src/product-store/product-store.module';
 import { ServiceStoreModule } from 'src/service-store/service-store.module';
@@ -47,6 +48,7 @@ import { ChatModule } from 'src/chat/chat.module';
     ValidCampusGuard,
     UniquePhoneNumberGuard,
     UnverifiedAccountsSweep,
+    LowercaseEmailsFix,
     TransactionPinStatusInterceptor,
   ],
 })

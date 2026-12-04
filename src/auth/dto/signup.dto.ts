@@ -1,4 +1,7 @@
 import { Entity } from 'typeorm';
+import { Transform } from 'class-transformer';
+
+import { normalizeEmail } from '../normalize-email';
 
 import {
   IsEmail,
@@ -20,6 +23,7 @@ export class SignUpDto {
 
   @IsNotEmpty()
   @IsEmail()
+  @Transform(({ value }: { value: unknown }) => normalizeEmail(value))
   email: string;
 
   @IsUUID()
