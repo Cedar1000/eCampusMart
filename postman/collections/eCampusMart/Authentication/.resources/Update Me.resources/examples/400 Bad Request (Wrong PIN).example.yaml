@@ -1,0 +1,25 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/update-me"
+  method: PATCH
+  body:
+    type: json
+    content: |-
+      {
+          "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+          "pin": "0000"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "Transaction PIN is incorrect",
+          "error": "Bad Request",
+          "statusCode": 400
+      }
+order: 4000

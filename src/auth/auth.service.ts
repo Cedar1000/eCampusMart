@@ -916,9 +916,12 @@ export class AuthService {
       );
     }
 
-    const { campusId } = payload;
+    const { pin, ...changes } = payload;
+    const { campusId } = changes;
 
-    const data = await factory.updateOne(this.userRepo, id, payload);
+    if (campusId !== undefined) await this.checkCampusChange(id, campusId, pin);
+
+    const data = await factory.updateOne(this.userRepo, id, changes);
 
     if (campusId) await this.updateUserUploads(id, campusId);
 
@@ -1205,6 +1208,31 @@ export class AuthService {
       productStore,
       serviceStore,
     };
+  }
+
+  // Moving to a different campus moves all the user's listings with them, so it
+  // needs their transaction PIN. Setting a first campus, or sending the
+  // current one again, doesn't
+  private async checkCampusChange(
+    userId: string,
+    campusId: string,
+    pin: string | undefined,
+  ) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'campusId'],
+    });
+
+    if (!user?.campusId || user.campusId === campusId) return;
+
+    if (!pin) {
+      throw new BadRequestException(
+        'Enter your transaction PIN to change your campus',
+      );
+    }
+
+    // 400 for a wrong PIN, 403 once it's locked after 5 tries
+    await this.walletService.verifyTransactionPin(userId, pin);
   }
 
   private async updateUserUploads(userId: string, campusId: string) {

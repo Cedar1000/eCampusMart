@@ -1,4 +1,18 @@
 $kind: http-request
+description: |-
+  Updates your profile: `firstName`, `lastName`, `bio`, `photo`, `photoKey` and `campusId`. Send only what changes. Phone numbers can't be changed here: use the phone change endpoints.
+
+  **Changing campus needs your transaction PIN.** Moving to a different campus also moves all your products, services and stores to it, so send `pin` with `campusId`:
+
+  ```json
+  { "campusId": "…", "pin": "1234" }
+  ```
+
+  - **No PIN needed** when setting a first campus, or when sending your current campus again.
+  - **Without `pin`:** 400 "Enter your transaction PIN to change your campus". Ask for the PIN, then send both again.
+  - **Wrong PIN:** 400 "Transaction PIN is incorrect". After 5 wrong tries the PIN locks for 30 minutes: 403, with `lockedUntil` and `remainingSeconds`.
+  - **No PIN created yet:** 400 "Create a transaction PIN first".
+  - The PIN is the same one used for transfers and withdrawals, and it's never saved here. Sent without a campus change, it's ignored.
 url: "{{URL}}/auth/update-me"
 method: PATCH
 body:
@@ -6,10 +20,9 @@ body:
   content: |-
     {
         "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+        "pin": "1234",
         "firstName": "Cedar",
-        "lastName": "Daniel",
-        "phoneNumber": "8164175407",
-        "countryCode": "234"
+        "lastName": "Daniel"
     }
 auth:
   type: bearer
