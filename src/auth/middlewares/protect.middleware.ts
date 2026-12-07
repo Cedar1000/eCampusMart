@@ -61,8 +61,13 @@ export class ProtectMiddleware implements NestMiddleware {
         .where('user.id = :id', { id: decoded.id })
         .getOne();
 
-      if (!currentUser || isExpired || !currentUser.isActive) {
+      if (!currentUser || isExpired) {
         throw new UnauthorizedException('Invalid or expired token');
+      }
+
+      // Deleted with DELETE /auth/me, or deactivated
+      if (!currentUser.isActive) {
+        throw new UnauthorizedException('This account has been deleted');
       }
 
       // The user has logged out since this token was made

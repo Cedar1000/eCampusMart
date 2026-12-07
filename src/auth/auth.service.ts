@@ -852,6 +852,8 @@ export class AuthService {
     };
   }
 
+  // Also ends every session, like logout: the account's other phones get a 401
+  // on their next request, their sockets close and they stop getting pushes
   async deactivateUser(userId: string) {
     await this.dataSource.transaction(async (manager) => {
       const userResult = await manager.update(
@@ -864,16 +866,28 @@ export class AuthService {
         throw new NotFoundException(`Can't find user with id: ${userId}`);
       }
 
-      await Promise.all([
-        manager.update(Product, { userId }, { status: ProductStatus.INACTIVE }),
-        manager.update(
-          Service,
-          { ownerId: userId },
-          { status: ServiceStatus.INACTIVE },
-        ),
-        manager.update(Housing, { userId }, { status: HousingStatus.INACTIVE }),
-      ]);
+      await manager.increment(User, { id: userId }, 'tokenVersion', 1);
+
+      // One at a time: a transaction's queries share one connection
+      await manager.update(
+        Product,
+        { userId },
+        { status: ProductStatus.INACTIVE },
+      );
+      await manager.update(
+        Service,
+        { ownerId: userId },
+        { status: ServiceStatus.INACTIVE },
+      );
+      await manager.update(
+        Housing,
+        { userId },
+        { status: HousingStatus.INACTIVE },
+      );
     });
+
+    await this.pushTokenRepo.delete({ userId });
+    this.chatGateway.disconnectUser(userId);
 
     return { status: 'success', message: 'Account deactivated successfully' };
   }

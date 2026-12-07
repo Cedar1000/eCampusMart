@@ -547,14 +547,15 @@ export class ChatService {
   }
 
   // Ids of the user's product and service stores, or null if the user doesn't
-  // exist, or has logged out since the token with this tokenVersion was made
+  // exist, has been deleted, or has logged out since the token with this
+  // tokenVersion was made
   async findUserStoreIds(userId: string, tokenVersion?: number) {
     const user = await this.userRepo.findOne({
       where: { id: userId },
-      select: ['id', 'tokenVersion'],
+      select: ['id', 'tokenVersion', 'isActive'],
     });
 
-    if (!user) return null;
+    if (!user || user.isActive === false) return null;
 
     if (
       tokenVersion !== undefined &&
