@@ -1,9 +1,21 @@
 $kind: http-request
+description: |-
+  Products on sale (`status: active`), for explore, search, a store page or a seller's profile. Paged with `page` and `limit`, 10 by default. `?search=` matches the name or description.
+
+  **Your own products also show what's sold out.** When you list your own store (`?storeId=<your store>`) or yourself (`?userId=<your id>`), the results include your `out-of-stock` products too, each with its `status`. That way the store page can show the Restock button.
+  - Narrow it with `?status=active` or `?status=out-of-stock`.
+  - Everyone else, and explore, only ever get `active` products. `?status` is ignored for them.
+
+  For all your products in one list, use **Get My Product Listings**.
 url: "{{URL}}/products"
 method: GET
 queryParams:
   - key: storeId
     value: ccdfa759-a60f-4a00-8f06-7656779a0c62
+    disabled: true
+  - key: status
+    value: out-of-stock
+    description: "Only for your own store or ?userId=<you>: active or out-of-stock. Ignored otherwise."
     disabled: true
 body:
   type: json

@@ -14,7 +14,7 @@ import {
   HttpCode,
 } from '@nestjs/common';
 
-import { ProductService } from './product.service';
+import { ProductService, ownerListingStatuses } from './product.service';
 
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
@@ -79,11 +79,21 @@ export class ProductController {
     return this.productService.create(createProductDto);
   }
 
+  // Only products on sale, except for the caller's own: listing their store
+  // (?storeId=) or themselves (?userId=) also shows what's sold out, so they
+  // can restock it. ?status= picks one of those
   @Get()
   @UseInterceptors(ProductUserDetailsInterceptor, IncludeIsLikedInterceptor)
-  findAll(@Query() query: IQuery) {
+  async findAll(@Query() query: IQuery, @CurrentUser() user: User) {
     query.relations = withRelations(query.relations, ['images'], ['store']);
-    query.status = 'active';
+
+    const { storeId } = query as { storeId?: unknown };
+    const isOwner =
+      query.userId === user.id ||
+      (typeof storeId === 'string' &&
+        (await this.productService.ownsStore(storeId, user.id)));
+
+    query.status = isOwner ? ownerListingStatuses(query.status) : 'active';
 
     if (query.search) {
       query.search = `name,${query.search}-description,${query.search}`;
@@ -93,9 +103,11 @@ export class ProductController {
 
   @Get('/my-listings')
   @UseInterceptors(ProductUserDetailsInterceptor)
+  // The caller's products on sale and sold out, each with its status.
+  // ?status=out-of-stock (or active) picks one
   myListings(@Query() query: IQuery, @CurrentUser() user: User) {
     query.relations = withRelations(query.relations, ['images'], ['store']);
-    query.status = 'active';
+    query.status = ownerListingStatuses(query.status);
     query.userId = user.id;
     return this.productService.findAll(query);
   }

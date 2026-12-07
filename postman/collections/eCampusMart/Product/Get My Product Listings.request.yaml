@@ -1,9 +1,24 @@
 $kind: http-request
+description: |-
+  Your own products, both on sale (`active`) and sold out (`out-of-stock`), each with its `status`, newest first. Paged with `page` and `limit`, 10 by default.
+
+  **Tabs:**
+  - **Out of Stock tab:** use `?status=out-of-stock`. Those are the products to restock, with **Restock Product**.
+  - **Active tab:** use `?status=active`.
+  - Leave `status` out to get both.
+
+  Products sell out when their last unit goes in a completed order: `status` becomes `out-of-stock` and `quantity` 0. Restocking puts them back to `active`.
+
+  Other statuses never appear here, such as products of a deleted account.
 url: "{{URL}}/products/my-listings"
 method: GET
 queryParams:
   - key: relations
     value: images
+    disabled: true
+  - key: status
+    value: out-of-stock
+    description: "Optional: active or out-of-stock. Leave it out to get both."
     disabled: true
 body:
   type: json

@@ -1,0 +1,51 @@
+$kind: http-example
+request:
+  url: "{{URL}}/products/my-listings?status=out-of-stock"
+  method: GET
+  queryParams:
+    status: "out-of-stock"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "message": "Get All successful!",
+        "total": 1,
+        "nextPage": null,
+        "prevPage": null,
+        "count": 1,
+        "pages": 1,
+        "currentPage": 1,
+        "data": [
+          {
+            "id": "bf948087-9c32-4782-a75a-b64e7a688760",
+            "createdAt": "2026-11-28T10:12:44.318Z",
+            "updatedAt": "2026-12-05T09:40:11.902Z",
+            "name": "reece",
+            "userId": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3",
+            "description": "test desc",
+            "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+            "price": 65000,
+            "quantity": 0,
+            "viewCount": 4,
+            "favoriteCount": 0,
+            "slug": "reece",
+            "isStoreProduct": true,
+            "storeCategoryId": null,
+            "categoryId": "29385f1f-d11b-462d-80bb-80f32ba72884",
+            "storeId": "719b271f-0af2-4e60-9c24-3be55ca07225",
+            "listingId": "LST-R3EC-9K",
+            "status": "out-of-stock",
+            "condition": "brand-new",
+            "deliveryDuration": 3,
+            "deliveryDurationUnit": "days",
+            "images": []
+          }
+        ]
+      }
+order: 2000

@@ -35,6 +35,26 @@ import { NotificationType } from 'src/notification/entities/notification.entity'
 import { PRODUCT_FEE_PER_UNIT } from 'src/fees/fees.constants';
 import { ProductStatus } from './enums/product-status.enum';
 
+// What a seller sees of their own products: on sale, and sold out (so they can
+// restock them). Products of deleted accounts and older statuses stay hidden
+export const OWNER_LISTING_STATUSES: string[] = [
+  ProductStatus.ACTIVE,
+  ProductStatus.OUT_OF_STOCK,
+];
+
+// The statuses to list for the product's owner: the ones asked for with
+// ?status= (e.g. "out-of-stock"), if any are owner statuses, else all of them
+export const ownerListingStatuses = (requested?: unknown) => {
+  const asked =
+    typeof requested === 'string'
+      ? requested
+          .split(',')
+          .filter((status) => OWNER_LISTING_STATUSES.includes(status))
+      : [];
+
+  return (asked.length ? asked : OWNER_LISTING_STATUSES).join(',');
+};
+
 @Injectable()
 export class ProductService {
   constructor(
@@ -230,6 +250,12 @@ export class ProductService {
       data: product,
       transaction: { reference, amount: fee / 100, quantity },
     };
+  }
+
+  async ownsStore(storeId: string, userId: string) {
+    return await this.dataSource
+      .getRepository(ProductStore)
+      .exists({ where: { id: storeId, userId } });
   }
 
   async findAll(query: IQuery) {

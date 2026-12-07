@@ -1,0 +1,51 @@
+$kind: http-example
+request:
+  url: "{{URL}}/products?storeId=719b271f-0af2-4e60-9c24-3be55ca07225"
+  method: GET
+  queryParams:
+    storeId: "719b271f-0af2-4e60-9c24-3be55ca07225"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "message": "Get All successful!",
+        "total": 2,
+        "nextPage": null,
+        "prevPage": null,
+        "count": 2,
+        "pages": 1,
+        "currentPage": 1,
+        "data": [
+          {
+            "id": "7b9bf9c9-48e4-42f5-9004-4b4501f197cc",
+            "name": "aldo men shoes",
+            "userId": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3",
+            "price": 65000,
+            "quantity": 3,
+            "isStoreProduct": true,
+            "storeId": "719b271f-0af2-4e60-9c24-3be55ca07225",
+            "status": "active",
+            "condition": "brand-new",
+            "images": []
+          },
+          {
+            "id": "bf948087-9c32-4782-a75a-b64e7a688760",
+            "name": "reece",
+            "userId": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3",
+            "price": 65000,
+            "quantity": 0,
+            "isStoreProduct": true,
+            "storeId": "719b271f-0af2-4e60-9c24-3be55ca07225",
+            "status": "out-of-stock",
+            "condition": "brand-new",
+            "images": []
+          }
+        ]
+      }
+order: 10000

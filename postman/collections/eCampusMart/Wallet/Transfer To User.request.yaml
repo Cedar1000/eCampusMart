@@ -4,7 +4,7 @@ description: |-
 
   **Body:**
   - `recipientId`: the receiving user's id. They must have an active account. You can't send to yourself.
-  - `amount`: in naira, from ₦1 to ₦10,000,000. Anything past 2 decimal places is rounded to the nearest kobo. Out-of-range errors quote kobo: "must not be less than 100" means ₦1.
+  - `amount`: in naira, from ₦100 to ₦10,000,000. Anything past 2 decimal places is rounded to the nearest kobo. Less than ₦100 gets a 400, "Minimum transfer amount is ₦100".
   - `pin`: the sender's 4-digit transaction PIN.
 
   **What happens:**
@@ -14,7 +14,7 @@ description: |-
   - `data.reference` in the response is the sender's debit, and `data.amount` is in naira.
 
   **Errors:**
-  - 400: not enough balance, sending to yourself, wrong PIN, no transaction PIN yet, or an invalid body.
+  - 400: less than ₦100, more than ₦10,000,000, not enough balance, sending to yourself, wrong PIN, no transaction PIN yet, or an invalid body.
   - 403: PIN locked after 5 wrong tries, for 30 minutes. The body has `lockedUntil` and `remainingSeconds`.
   - 404: the recipient doesn't exist or isn't active, or a wallet is missing.
 url: "{{URL}}/wallet/transfer"

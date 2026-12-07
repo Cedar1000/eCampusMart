@@ -16,8 +16,9 @@ export class TransferWalletDto {
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(100)
-  @Max(1_000_000_000)
+  // The amount is converted from naira to kobo before validation
+  @Min(10_000, { message: 'Minimum transfer amount is ₦100' })
+  @Max(1_000_000_000, { message: 'Maximum transfer amount is ₦10,000,000' })
   @Transform(({ value }) => Math.round(Number(value) * 100))
   amount: number;
 

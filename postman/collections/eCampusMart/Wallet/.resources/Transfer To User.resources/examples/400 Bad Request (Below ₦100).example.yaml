@@ -7,7 +7,7 @@ request:
     content: |-
       {
           "recipientId": "91a8ea62-98ce-4168-9a4a-61fc93aaf2dc",
-          "amount": 0.5,
+          "amount": 50,
           "pin": "1234"
       }
 response:
@@ -20,7 +20,7 @@ response:
     content: |-
       {
           "message": [
-              "amount must not be less than 100"
+              "Minimum transfer amount is ₦100"
           ],
           "error": "Bad Request",
           "statusCode": 400
