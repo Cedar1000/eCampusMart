@@ -1,6 +1,16 @@
 $kind: http-request
 description: |-
   Saves the phone's Expo push token for the signed-in user. Send it after every sign-in and whenever the token changes. 201 for a new token, 200 for one the server already had; no body. A token another user had moves to this user. See docs/NOTIFICATIONS.md for the push types.
+
+  **`drawsChatPushes`** (optional, `false` by default): send `true` from an Android app that shows chat notifications itself. That token's `chat-message` pushes then come as data only:
+
+  ```json
+  { "to": "ExponentPushToken[…]", "priority": "high", "data": { "type": "chat-message", "conversationId": "…", "receiverId": "…", "messageId": "…", "sender": { "id": "…", "type": "user", "name": "Grace Drinks", "photo": "https://…" } } }
+  ```
+
+  - `title`, `body`, `sound`, `channelId`, `richContent` and `mutableContent` are left out, so the phone doesn't show the push. Draw it from `data`: the sender's name and photo are in `data.sender`.
+  - `priority: high` so Android delivers it straight away in the background.
+  - It has no effect on iOS tokens or on other push types, which still come as full pushes.
 url: "{{URL}}/notifications/push-tokens"
 method: POST
 body:
@@ -8,7 +18,8 @@ body:
   content: |-
     {
         "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
-        "platform": "android"
+        "platform": "android",
+        "drawsChatPushes": true
     }
 auth:
   type: bearer

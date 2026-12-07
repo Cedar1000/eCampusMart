@@ -231,6 +231,82 @@ describe('PushService', () => {
     });
   });
 
+  describe('Android phones that draw chat pushes', () => {
+    const photo = 'https://cdn/grace.png';
+    const sent = () =>
+      (
+        expo.sendPushNotificationsAsync.mock.calls as [
+          Record<string, unknown>[],
+        ][]
+      )[0][0];
+
+    beforeEach(() => {
+      expo.sendPushNotificationsAsync.mockResolvedValue([]);
+      Object.assign(tokens[0], { drawsChatPushes: true });
+    });
+
+    it('get chat pushes as data only', async () => {
+      await service.send(['user-1'], { ...message, image: photo });
+
+      expect(sent()[0]).toEqual({
+        to: ANDROID,
+        data: message.data,
+        priority: 'high',
+      });
+    });
+
+    it('still get a full push on the iPhone', async () => {
+      await service.send(['user-1'], { ...message, image: photo });
+
+      expect(sent()[1]).toMatchObject({
+        to: IPHONE,
+        title: message.title,
+        body: message.body,
+        sound: 'default',
+        richContent: { image: photo },
+      });
+    });
+
+    it('get every other push in full', async () => {
+      await service.send(['user-1'], {
+        title: 'Wallet funded',
+        body: '₦5,000 was added to your wallet',
+        data: { type: 'wallet-funded', reference: 'ref-1', amount: 5000 },
+      });
+
+      expect(sent()[0]).toMatchObject({
+        to: ANDROID,
+        title: 'Wallet funded',
+        sound: 'default',
+        channelId: 'default',
+      });
+    });
+
+    it("don't change Android phones that didn't ask", async () => {
+      Object.assign(tokens[0], { drawsChatPushes: false });
+
+      await service.send(['user-1'], message);
+
+      expect(sent()[0]).toMatchObject({
+        title: message.title,
+        sound: 'default',
+      });
+    });
+
+    it('ask for the platform and setting of each token', async () => {
+      await service.send(['user-1'], message);
+
+      expect(repo.find).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.arrayContaining([
+            'platform',
+            'drawsChatPushes',
+          ]) as string[],
+        }),
+      );
+    });
+  });
+
   describe('checkReceipts', () => {
     it('removes tokens whose receipt says the app was uninstalled', async () => {
       expo.getPushNotificationReceiptsAsync.mockResolvedValue({

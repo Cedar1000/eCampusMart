@@ -6,7 +6,7 @@ import { Expo, ExpoPushMessage, ExpoPushTicket } from 'expo-server-sdk';
 import { In, QueryFailedError, Repository } from 'typeorm';
 
 import { SavePushTokenDto } from './dto/push-token.dto';
-import { PushToken } from './entities/push-token.entity';
+import { PushPlatform, PushToken } from './entities/push-token.entity';
 import {
   PUSH_QUE,
   PUSH_RECEIPTS_JOB,
@@ -24,6 +24,19 @@ export interface PendingReceipt {
 type PushWithImage = ExpoPushMessage & { richContent?: { image: string } };
 
 const UNIQUE_VIOLATION = '23505';
+
+// An Android app that registered with drawsChatPushes shows chat pushes
+// itself, so they're sent as data only. Every other push is shown by the phone
+export const drawsItself = (
+  {
+    platform,
+    drawsChatPushes,
+  }: Pick<PushToken, 'platform' | 'drawsChatPushes'>,
+  type: string,
+) =>
+  type === 'chat-message' &&
+  platform === PushPlatform.ANDROID &&
+  drawsChatPushes === true;
 
 @Injectable()
 export class PushService {
@@ -77,7 +90,7 @@ export class PushService {
 
       const tokens = await this.tokenRepo.find({
         where: { userId: In(ids) },
-        select: ['id', 'token'],
+        select: ['id', 'token', 'platform', 'drawsChatPushes'],
       });
       if (!tokens.length) return;
 
@@ -87,15 +100,21 @@ export class PushService {
         ? { richContent: { image }, mutableContent: true }
         : {};
 
-      const messages: PushWithImage[] = tokens.map(({ token }) => ({
-        to: token,
-        title,
-        body,
-        data,
-        sound: 'default',
-        channelId: 'default',
-        ...picture,
-      }));
+      const messages: PushWithImage[] = tokens.map((pushToken) =>
+        drawsItself(pushToken, data.type)
+          ? // Data only: the app draws the notification from data itself.
+            // High priority, or Android may hold it while the app sleeps
+            { to: pushToken.token, data, priority: 'high' }
+          : {
+              to: pushToken.token,
+              title,
+              body,
+              data,
+              sound: 'default',
+              channelId: 'default',
+              ...picture,
+            },
+      );
 
       const pending: PendingReceipt[] = [];
       const dead: string[] = [];

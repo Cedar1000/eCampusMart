@@ -21,10 +21,15 @@ The server tells users about events in three ways:
 `POST /notifications/push-tokens` (Bearer)
 
 ```json
-{ "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]", "platform": "android" }
+{
+  "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+  "platform": "android",
+  "drawsChatPushes": true
+}
 ```
 
 - `token` must be an Expo push token (`ExponentPushToken[…]`), and `platform` is `ios` or `android`. Anything else gets a `400`.
+- `drawsChatPushes` is optional, `false` by default. Send `true` from an Android app that shows chat notifications itself: its chat pushes then come as data only (see [Data-only chat pushes](#data-only-chat-pushes)). It has no effect on iOS or on other push types.
 - Send it after every sign-in and whenever the token changes.
 - **Response:** `201` for a token the server didn't have, `200` for one it did. No body.
 - **Several phones:** a user can have any number of tokens.
@@ -71,6 +76,33 @@ Tokens of phones that uninstalled the app are removed by the server when Expo re
 ```
 
 Read `data.type` to decide which screen to open, then use the other `data` fields to open the right item.
+
+### Data-only chat pushes
+
+An Android token saved with `"drawsChatPushes": true` gets `chat-message` pushes as data only, so the phone doesn't show them and the app draws the notification itself:
+
+```json
+{
+  "to": "ExponentPushToken[…]",
+  "priority": "high",
+  "data": {
+    "type": "chat-message",
+    "conversationId": "…",
+    "receiverId": "…",
+    "messageId": "…",
+    "sender": {
+      "id": "…",
+      "type": "user",
+      "name": "Grace Drinks",
+      "photo": "https://…"
+    }
+  }
+}
+```
+
+- `title`, `body`, `sound`, `channelId`, `richContent` and `mutableContent` are left out. `data` is the same as in a normal chat push: the sender's name and photo are in `data.sender`.
+- `priority` is `high` so Android delivers it straight away, even while the app is in the background.
+- Every other push type, and every iPhone, still gets the full push above.
 
 ## Push types
 
