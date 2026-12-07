@@ -32,6 +32,22 @@ export const fetchPaystackSubscription = async (code: string) => {
   return data.data;
 };
 
+// The customer's subscriptions on a plan. Paystack filters by their numeric ids
+export const listPaystackSubscriptions = async (
+  customer: number,
+  plan: number,
+) => {
+  const { data } = await paystack().get<{
+    data: {
+      subscription_code: string;
+      email_token: string;
+      status: string;
+    }[];
+  }>('/subscription', { params: { customer, plan, perPage: 100 } });
+
+  return data.data;
+};
+
 export const refundPaystackTransaction = async (reference: string) =>
   paystack().post('/refund', { transaction: reference });
 

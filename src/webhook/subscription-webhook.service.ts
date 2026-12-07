@@ -20,6 +20,8 @@ import {
 import sendEmail from 'utils/sendEmail';
 import {
   createPaystackSubscription,
+  disablePaystackSubscription,
+  listPaystackSubscriptions,
   refundPaystackTransaction,
 } from 'utils/paystack';
 import {
@@ -31,6 +33,12 @@ import { NotificationService } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
 import { getSubscriptionEmail } from './subscription-webhook.emails';
 import { asRecord, asString, PaystackEventData } from './webhook.utils';
+
+const REFUND_STATUSES = [
+  SubscriptionStatus.REFUNDING,
+  SubscriptionStatus.REFUNDED,
+  SubscriptionStatus.REFUND_FAILED,
+];
 
 @Injectable()
 export class SubscriptionWebhookService {
@@ -193,6 +201,7 @@ export class SubscriptionWebhookService {
     let storeDeleted = false;
     let alreadyOnPlan = false;
     let shouldRefund = false;
+    let refunded: Subscription | null = null;
 
     const subscription = await this.dataSource.transaction(async (manager) => {
       const subscription = await manager.findOne(Subscription, {
@@ -317,6 +326,9 @@ export class SubscriptionWebhookService {
     });
 
     if (shouldRefund) {
+      refunded = await this.subscriptionRepository.findOne({
+        where: { reference },
+      });
       if (alreadyOnPlan)
         console.error('Store already on a plan, refunding', reference);
       if (storeDeleted)
@@ -328,6 +340,12 @@ export class SubscriptionWebhookService {
         await refundPaystackTransaction(reference);
       } catch (error) {
         console.error('Subscription checkout refund failed', reference, error);
+      }
+      // Its Paystack subscription would otherwise bill the store every period.
+      // If subscription.create hasn't arrived yet, it's disabled when it does
+      if (refunded) {
+        await this.disableRefundedCheckoutBilling(refunded);
+        await this.disableUnusedPlanBilling(refunded, data);
       }
       return null;
     }
@@ -540,12 +558,16 @@ export class SubscriptionWebhookService {
   // is confirmed. This also leaves duplicate checkouts eligible for refund.
   private async linkPaystackSubscription(data: PaystackEventData) {
     const subscriptionCode = asString(data.subscription_code);
-    return this.dataSource.transaction(async (manager) => {
-      const subscription = await this.findSubscription(manager, {
+    const linked = await this.dataSource.transaction(async (manager) => {
+      const who = {
         subscriptionCode,
         email: asString(asRecord(data.customer).email),
         planCode: asString(asRecord(data.plan).plan_code),
-      });
+      };
+      const subscription =
+        (await this.findSubscription(manager, who)) ??
+        // A refunded checkout's code can arrive after its refund
+        (await this.findUnlinkedRefund(manager, who));
       if (!subscription) return null;
 
       const emailToken = asString(data.email_token);
@@ -560,7 +582,123 @@ export class SubscriptionWebhookService {
       }
 
       await manager.save(subscription);
-      return null;
+      return subscription;
+    });
+
+    if (linked && REFUND_STATUSES.includes(linked.status)) {
+      await this.disableRefundedCheckoutBilling(linked);
+    }
+
+    return null;
+  }
+
+  // A refunded checkout must not bill the store: Paystack made a subscription for
+  // it when it was paid. Every checkout for a plan makes an identical one, so a
+  // code a paid row uses is never disabled, whichever checkout it came from
+  private async disableRefundedCheckoutBilling(subscription: Subscription) {
+    const { subscriptionCode, emailToken, reference } = subscription;
+    if (!subscriptionCode || !emailToken) return;
+
+    const inUse = await this.subscriptionRepository.exists({
+      where: { subscriptionCode, status: In(PAID_STATUSES) },
+    });
+    if (inUse) return;
+
+    try {
+      await disablePaystackSubscription(subscriptionCode, emailToken);
+      console.error("Disabled the refunded checkout's Paystack subscription", {
+        reference,
+        subscriptionCode,
+      });
+    } catch (error) {
+      console.error(
+        "Disabling a refunded checkout's Paystack subscription failed",
+        { reference, subscriptionCode },
+        error,
+      );
+    }
+  }
+
+  // Paystack made a subscription for the refunded payment, but its code may have
+  // arrived before the charge and been linked to nothing. Any of the customer's
+  // active subscriptions on the plan that no paid or pending checkout uses
+  // belongs to no plan, so it's disabled
+  private async disableUnusedPlanBilling(
+    refunded: Subscription,
+    data: PaystackEventData,
+  ) {
+    const customerId = Number(asRecord(data.customer).id);
+    const planId = Number(asRecord(data.plan).id);
+    if (!customerId || !planId) return;
+
+    try {
+      const onPaystack = await listPaystackSubscriptions(customerId, planId);
+      const live = await this.subscriptionRepository.find({
+        where: {
+          userId: refunded.userId,
+          paystackId: refunded.paystackId,
+          status: In([...PAID_STATUSES, SubscriptionStatus.PENDING]),
+        },
+        select: ['id', 'subscriptionCode'],
+      });
+      const usedCodes = new Set(
+        live.map((row) => row.subscriptionCode).filter(Boolean),
+      );
+      // A paid or pending checkout whose code hasn't arrived yet owns one of the
+      // unused subscriptions, so that many are kept. They're identical, so it
+      // doesn't matter which
+      let keep = live.filter((row) => !row.subscriptionCode).length;
+
+      const unused = onPaystack.filter(
+        (sub) =>
+          sub.status === 'active' && !usedCodes.has(sub.subscription_code),
+      );
+
+      for (const sub of unused) {
+        if (keep > 0) {
+          keep -= 1;
+          continue;
+        }
+        await disablePaystackSubscription(
+          sub.subscription_code,
+          sub.email_token,
+        );
+        console.error('Disabled an unused Paystack subscription', {
+          reference: refunded.reference,
+          subscriptionCode: sub.subscription_code,
+        });
+      }
+    } catch (error) {
+      console.error(
+        'Checking for unused Paystack subscriptions failed',
+        refunded.reference,
+        error,
+      );
+    }
+  }
+
+  // The customer's latest refunded checkout for the plan with no code yet
+  private async findUnlinkedRefund(
+    manager: EntityManager,
+    { email, planCode }: { email: string; planCode: string },
+  ) {
+    if (!email || !planCode) return null;
+
+    const user = await manager.findOne(User, {
+      where: { email },
+      select: ['id'],
+    });
+    if (!user) return null;
+
+    return manager.findOne(Subscription, {
+      where: {
+        userId: user.id,
+        paystackId: planCode,
+        subscriptionCode: IsNull(),
+        status: In(REFUND_STATUSES),
+      },
+      order: { createdAt: 'DESC' },
+      lock: { mode: 'pessimistic_write' },
     });
   }
 
