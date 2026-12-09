@@ -39,7 +39,8 @@ import {
 } from 'utils/paystack';
 import { asRecord, asString } from 'src/webhook/webhook.utils';
 import { formatDate } from 'src/webhook/subscription-webhook.emails';
-import sendEmail from 'utils/sendEmail';
+import { sendTemplate } from 'utils/sendEmail';
+import { storeNoticeEmail } from 'src/emails';
 
 interface PaystackInitializeResponse {
   status: boolean;
@@ -434,15 +435,19 @@ export class SubscriptionService {
     trialEndsAt: Date,
   ) {
     try {
-      await sendEmail({
-        to: user.email,
-        subject: 'Your free plan has started',
-        text: [
-          `Dear ${user.firstName || 'there'},`,
-          `Your free plan for ${storeName} has started, and its services are now listed on Explore.`,
-          `It runs until ${formatDate(trialEndsAt)}. Subscribe to a plan in the app before then to keep your services on Explore. We'll remind you as the date gets close.`,
-        ].join('\n\n'),
-      });
+      await sendTemplate(
+        user.email,
+        'Your free plan has started',
+        storeNoticeEmail({
+          firstName: user.firstName,
+          eyebrow: 'Free plan',
+          heading: 'Your free plan has started',
+          message: [
+            `Your free plan for ${storeName} has started, and its services are now listed on Explore.`,
+            `It runs until ${formatDate(trialEndsAt)}. Subscribe to a plan in the app before then to keep your services on Explore. We'll remind you as the date gets close.`,
+          ],
+        }),
+      );
     } catch (error) {
       console.error('Free plan email failed', user.id, error);
     }

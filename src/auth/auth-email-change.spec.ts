@@ -4,7 +4,9 @@ import sendEmail from 'utils/sendEmail';
 import { AuthService } from './auth.service';
 import { User } from './entities/user.entity';
 
-jest.mock('utils/sendEmail');
+jest.mock('utils/sendEmail', () =>
+  jest.requireActual('src/emails/send-email.mock'),
+);
 jest.mock('utils/generate-random-number', () => ({
   generateRandomNumber: () => 123456,
 }));

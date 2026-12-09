@@ -2,7 +2,8 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Between, DataSource, In, IsNull } from 'typeorm';
 
-import sendEmail from 'utils/sendEmail';
+import { sendTemplate } from 'utils/sendEmail';
+import { storeNoticeEmail } from 'src/emails';
 import { PushService } from 'src/notification/push.service';
 import { NotificationService } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
@@ -164,11 +165,16 @@ export class FreePlanReminderSweep {
           };
 
     try {
-      await sendEmail({
-        to: owner.email,
-        subject: email.subject,
-        text: `Dear ${owner.firstName || 'there'},\n\n${email.message}`,
-      });
+      await sendTemplate(
+        owner.email,
+        email.subject,
+        storeNoticeEmail({
+          firstName: owner.firstName,
+          eyebrow: 'Free plan',
+          heading: email.subject,
+          message: email.message,
+        }),
+      );
     } catch (error) {
       this.logger.error(
         `Free plan reminder ${reminder} failed for store ${store.id}`,

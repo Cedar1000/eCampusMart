@@ -15,14 +15,17 @@ export interface ClerkProfile {
   email: string;
   firstName: string;
   lastName: string;
-  imageUrl: string;
+  // Null when the user has no picture: Apple never gives one, and Clerk's
+  // imageUrl would otherwise be its generic default avatar
+  imageUrl: string | null;
 }
 
 @Injectable()
 export class ClerkService {
   constructor(private readonly configService: ConfigService) {}
 
-  // The verified Clerk user behind a session token; Clerk did the Google OAuth
+  // The verified Clerk user behind a session token. Clerk did the sign-in, with
+  // Google or Apple, so nothing here depends on the provider
   async getProfile(token: string): Promise<ClerkProfile> {
     const secretKey = this.getSecretKey();
 
@@ -62,7 +65,7 @@ export class ClerkService {
     const email = user.primaryEmailAddress;
 
     if (!email || email.verification?.status !== 'verified') {
-      throw new ForbiddenException('Your Google email is not verified');
+      throw new ForbiddenException("Your email address isn't verified");
     }
 
     return {
@@ -70,8 +73,24 @@ export class ClerkService {
       email: email.emailAddress.toLowerCase().trim(),
       firstName: user.firstName || '',
       lastName: user.lastName || '',
-      imageUrl: user.imageUrl,
+      imageUrl: user.hasImage ? user.imageUrl : null,
     };
+  }
+
+  // Deletes the Clerk user when their account is deleted, as Apple requires of
+  // apps with Sign in with Apple. Never throws: deleting the account mustn't
+  // fail because Clerk did. Clerk then sends user.deleted, which unlinks clerkId
+  async deleteUser(clerkId: string) {
+    try {
+      await createClerkClient({
+        secretKey: this.getSecretKey(),
+      }).users.deleteUser(clerkId);
+    } catch (error) {
+      // Already gone
+      if (isClerkAPIResponseError(error) && error.status === 404) return;
+
+      console.error('Deleting the Clerk user failed', clerkId, error);
+    }
   }
 
   // Clerk signs webhooks with Svix; the raw body is needed to check the signature

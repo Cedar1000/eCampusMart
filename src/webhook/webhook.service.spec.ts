@@ -23,7 +23,9 @@ import { WebhookService } from './webhook.service';
 import { getQueueToken } from '@nestjs/bullmq';
 import { PAYMENT_QUE } from './webhook.constants';
 
-jest.mock('utils/sendEmail');
+jest.mock('utils/sendEmail', () =>
+  jest.requireActual('src/emails/send-email.mock'),
+);
 jest.mock('utils/paystack');
 
 const SECRET = 'sk_test';
@@ -549,10 +551,11 @@ describe('WebhookService', () => {
     expect(sendEmail).toHaveBeenCalledWith({
       to: 'a@b.com',
       subject: 'Subscription will not renew',
-      text: expect.stringContaining(
-        'Dear Ada, Your subscription for Ada Cuts',
-      ) as string,
+      html: expect.stringContaining('Subscription will not renew') as string,
+      text: expect.stringContaining('Your subscription for Ada Cuts') as string,
     });
+    const [[email]] = jest.mocked(sendEmail).mock.calls as [[{ text: string }]];
+    expect(email.text).toContain('Hi Ada');
   });
 
   it('pushes the same notice to the store owner', async () => {

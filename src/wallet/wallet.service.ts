@@ -37,7 +37,8 @@ import {
 } from 'utils/paystack';
 import { ResolveAccountNumberDto } from './dto/resolve-account-number.dto';
 import { BankAccount } from 'src/bank-account/entities/bank-account.entity';
-import sendEmail from 'utils/sendEmail';
+import { sendTemplate } from 'utils/sendEmail';
+import { pinResetCodeEmail } from 'src/emails';
 
 const TRANSACTION_PIN_LOCK_MS = 30 * 60 * 1000;
 
@@ -221,11 +222,11 @@ export class WalletService {
     });
 
     try {
-      await sendEmail({
-        to: user.email,
-        subject: 'Your transaction PIN reset code',
-        text: `Hi ${user.firstName || 'there'}, your transaction PIN reset code is ${otp}. It expires in 10 minutes.`,
-      });
+      await sendTemplate(
+        user.email,
+        'Your transaction PIN reset code',
+        pinResetCodeEmail(user.firstName, otp),
+      );
     } catch {
       await this.userRepository.update(userId, {
         pinOtp: null,

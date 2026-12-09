@@ -5,7 +5,9 @@ import { Subscription } from 'src/subscription/entities/subscription.entity';
 import { ServiceStore } from './entities/service-store.entity';
 import { dueReminder, FreePlanReminderSweep } from './free-plan-reminder.sweep';
 
-jest.mock('utils/sendEmail');
+jest.mock('utils/sendEmail', () =>
+  jest.requireActual('src/emails/send-email.mock'),
+);
 
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -105,7 +107,7 @@ describe('FreePlanReminderSweep', () => {
 
     const [first] = jest.mocked(sendEmail).mock.calls[0];
     expect(first.to).toBe('ada@example.com');
-    expect(first.text).toContain('Dear Ada');
+    expect(first.text).toContain('Hi Ada');
     expect(first.text).toContain('Ada Cuts');
     expect(first.text).toContain('Subscribe to a plan');
   });

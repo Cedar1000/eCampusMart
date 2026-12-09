@@ -6,7 +6,9 @@ import { ServiceStore } from 'src/service-store/entities/service-store.entity';
 import { SubscriptionService } from './subscription.service';
 
 jest.mock('utils/paystack');
-jest.mock('utils/sendEmail');
+jest.mock('utils/sendEmail', () =>
+  jest.requireActual('src/emails/send-email.mock'),
+);
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -155,7 +157,7 @@ describe('SubscriptionService.startFreeTrial', () => {
       to: 'ada@example.com',
       subject: 'Your free plan has started',
     });
-    expect(email.text).toContain('Dear Ada');
+    expect(email.text).toContain('Hi Ada');
     expect(email.text).toContain('Ada Cuts');
     expect(email.text).toContain('Subscribe to a plan');
   });

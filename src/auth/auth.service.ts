@@ -41,7 +41,12 @@ import { CreatePasswordDto } from './dto/create-password.dto';
 import { generateRandomNumber } from 'utils/generate-random-number';
 import { UpdateUserDto } from './dto/update-user.dto';
 // import { sendOtpEmail } from 'src/email-templates/send-otp-email';
-import sendEmail from 'utils/sendEmail';
+import { sendTemplate } from 'utils/sendEmail';
+import {
+  emailChangeCodeEmail,
+  emailChangedEmail,
+  verificationCodeEmail,
+} from 'src/emails';
 import { WalletService } from 'src/wallet/wallet.service';
 import { ProductStoreService } from 'src/product-store/product-store.service';
 import { ServiceStoreService } from 'src/service-store/service-store.service';
@@ -446,11 +451,12 @@ export class AuthService {
       otp = user.otp;
     }
 
-    await sendEmail({
-      subject: 'Your OTP Code',
-      text: `Dear ${user.firstName}, Your OTP code is ${otp}. It will expire in 10 minutes.`,
-      to: user.email,
-    });
+    // New codes last 2 hours (it used to say 10 minutes)
+    await sendTemplate(
+      user.email,
+      'Your EcampusMart verification code',
+      verificationCodeEmail(user.firstName, otp, '2 hours'),
+    );
 
     return {
       status: 'success',
@@ -855,6 +861,11 @@ export class AuthService {
   // Also ends every session, like logout: the account's other phones get a 401
   // on their next request, their sockets close and they stop getting pushes
   async deactivateUser(userId: string) {
+    const account = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'clerkId'],
+    });
+
     await this.dataSource.transaction(async (manager) => {
       const userResult = await manager.update(
         User,
@@ -888,6 +899,9 @@ export class AuthService {
 
     await this.pushTokenRepo.delete({ userId });
     this.chatGateway.disconnectUser(userId);
+
+    // A Google or Apple account is deleted from Clerk too
+    if (account?.clerkId) await this.clerkService.deleteUser(account.clerkId);
 
     return { status: 'success', message: 'Account deactivated successfully' };
   }
@@ -1022,11 +1036,11 @@ export class AuthService {
       },
     );
 
-    await sendEmail({
-      subject: 'Confirm your new email',
-      text: `Dear ${user.firstName}, Your OTP code is ${otp}. It will expire in ${EMAIL_CHANGE_OTP_MINUTES} minutes.`,
-      to: email,
-    });
+    await sendTemplate(
+      email,
+      'Confirm your new email',
+      emailChangeCodeEmail(user.firstName, otp, EMAIL_CHANGE_OTP_MINUTES),
+    );
 
     return { status: 'success', message: 'email sent!' };
   }
@@ -1092,11 +1106,11 @@ export class AuthService {
 
     // Lets the real owner notice if someone else made the change
     try {
-      await sendEmail({
-        subject: 'Your email was changed',
-        text: `Dear ${user.firstName}, The email on your eCampusMart account was changed to ${email}. If you didn't do this, contact support immediately.`,
-        to: previousEmail,
-      });
+      await sendTemplate(
+        previousEmail,
+        'Your email was changed',
+        emailChangedEmail(user.firstName, email),
+      );
     } catch (error) {
       console.error('Email change notice failed', error);
     }
@@ -1165,7 +1179,7 @@ export class AuthService {
           lastName: profile.lastName,
           email: profile.email,
           emailVerified: true,
-          photo: profile.imageUrl,
+          photo: profile.imageUrl ?? undefined,
           clerkId: profile.clerkId,
         }),
       );

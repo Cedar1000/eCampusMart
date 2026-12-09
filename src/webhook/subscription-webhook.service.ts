@@ -17,7 +17,8 @@ import {
   Not,
   Repository,
 } from 'typeorm';
-import sendEmail from 'utils/sendEmail';
+import { sendTemplate } from 'utils/sendEmail';
+import { storeNoticeEmail } from 'src/emails';
 import {
   createPaystackSubscription,
   disablePaystackSubscription,
@@ -174,11 +175,16 @@ export class SubscriptionWebhookService {
         data,
       });
 
-      await sendEmail({
-        to: user.email,
-        subject: email.subject,
-        text: `Dear ${user.firstName}, ${email.message}`,
-      });
+      await sendTemplate(
+        user.email,
+        email.subject,
+        storeNoticeEmail({
+          firstName: user.firstName,
+          eyebrow: 'Subscription',
+          heading: email.subject,
+          message: email.message,
+        }),
+      );
     } catch (error) {
       console.error('Subscription notice failed', event, error);
     }
