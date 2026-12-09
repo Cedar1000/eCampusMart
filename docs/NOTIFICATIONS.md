@@ -85,11 +85,13 @@ An Android token saved with `"drawsChatPushes": true` gets `chat-message` pushes
 {
   "to": "ExponentPushToken[…]",
   "priority": "high",
+  "contentAvailable": true,
   "data": {
     "type": "chat-message",
     "conversationId": "…",
     "receiverId": "…",
     "messageId": "…",
+    "text": "Is this still available?",
     "sender": {
       "id": "…",
       "type": "user",
@@ -100,8 +102,10 @@ An Android token saved with `"drawsChatPushes": true` gets `chat-message` pushes
 }
 ```
 
-- `title`, `body`, `sound`, `channelId`, `richContent` and `mutableContent` are left out. `data` is the same as in a normal chat push: the sender's name and photo are in `data.sender`.
-- `priority` is `high` so Android delivers it straight away, even while the app is in the background.
+- `title`, `body`, `sound`, `channelId`, `richContent` and `mutableContent` are left out.
+- `data.text` is what `body` would have been: the message trimmed to 150 characters, or "Made an offer: ₦5,000" for an offer without a note. Show it as the notification's text. It's only on data-only pushes.
+- The rest of `data` is the same as in a normal chat push: the sender's name and photo are in `data.sender`.
+- `priority` is `high` so Android delivers it straight away, even while the app is in the background, and `contentAvailable` is `true`.
 - Every other push type, and every iPhone, still gets the full push above.
 
 ## Push types

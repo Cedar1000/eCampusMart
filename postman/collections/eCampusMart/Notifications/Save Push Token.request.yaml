@@ -5,11 +5,11 @@ description: |-
   **`drawsChatPushes`** (optional, `false` by default): send `true` from an Android app that shows chat notifications itself. That token's `chat-message` pushes then come as data only:
 
   ```json
-  { "to": "ExponentPushToken[…]", "priority": "high", "data": { "type": "chat-message", "conversationId": "…", "receiverId": "…", "messageId": "…", "sender": { "id": "…", "type": "user", "name": "Grace Drinks", "photo": "https://…" } } }
+  { "to": "ExponentPushToken[…]", "priority": "high", "contentAvailable": true, "data": { "type": "chat-message", "conversationId": "…", "receiverId": "…", "messageId": "…", "text": "Is this still available?", "sender": { "id": "…", "type": "user", "name": "Grace Drinks", "photo": "https://…" } } }
   ```
 
-  - `title`, `body`, `sound`, `channelId`, `richContent` and `mutableContent` are left out, so the phone doesn't show the push. Draw it from `data`: the sender's name and photo are in `data.sender`.
-  - `priority: high` so Android delivers it straight away in the background.
+  - `title`, `body`, `sound`, `channelId`, `richContent` and `mutableContent` are left out, so the phone doesn't show the push. Draw it from `data`: the text is `data.text` (the message trimmed to 150 characters, or "Made an offer: ₦5,000"), and the sender's name and photo are in `data.sender`.
+  - `priority: high` so Android delivers it straight away in the background, and `contentAvailable: true`.
   - It has no effect on iOS tokens or on other push types, which still come as full pushes.
 url: "{{URL}}/notifications/push-tokens"
 method: POST

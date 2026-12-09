@@ -250,9 +250,17 @@ describe('PushService', () => {
 
       expect(sent()[0]).toEqual({
         to: ANDROID,
-        data: message.data,
         priority: 'high',
+        contentAvailable: true,
+        data: { ...message.data, text: message.body },
       });
+    });
+
+    it("don't add text to the iPhone's push", async () => {
+      await service.send(['user-1'], message);
+
+      expect(sent()[1]).not.toHaveProperty('contentAvailable');
+      expect(sent()[1].data).toEqual(message.data);
     });
 
     it('still get a full push on the iPhone', async () => {

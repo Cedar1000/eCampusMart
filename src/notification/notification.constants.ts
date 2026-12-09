@@ -18,6 +18,9 @@ export type PushData =
       conversationId: string;
       receiverId: string;
       messageId: string;
+      // Only on data-only pushes (see drawsChatPushes): the message trimmed to
+      // 150 characters, or "Made an offer: ₦5,000", which is otherwise the body
+      text?: string;
       // As on the new-message event: a store's photo is its logo
       sender: {
         id: string;

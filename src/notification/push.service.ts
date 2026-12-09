@@ -21,7 +21,11 @@ export interface PendingReceipt {
 }
 
 // Expo's push API shows richContent.image on the notification
-type PushWithImage = ExpoPushMessage & { richContent?: { image: string } };
+type PushWithImage = ExpoPushMessage & {
+  richContent?: { image: string };
+  // Expo's current name for aps.content-available; the SDK's types predate it
+  contentAvailable?: boolean;
+};
 
 const UNIQUE_VIOLATION = '23505';
 
@@ -102,9 +106,15 @@ export class PushService {
 
       const messages: PushWithImage[] = tokens.map((pushToken) =>
         drawsItself(pushToken, data.type)
-          ? // Data only: the app draws the notification from data itself.
-            // High priority, or Android may hold it while the app sleeps
-            { to: pushToken.token, data, priority: 'high' }
+          ? // Data only: the app draws the notification from data itself, so
+            // the text the phone would have shown goes in data.text. High
+            // priority, or Android may hold it while the app sleeps
+            {
+              to: pushToken.token,
+              priority: 'high',
+              contentAvailable: true,
+              data: { ...data, text: body },
+            }
           : {
               to: pushToken.token,
               title,
