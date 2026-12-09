@@ -92,6 +92,18 @@ const hashOtp = (userId: string, otp: number | string) =>
 // ?email= values exactly, or contains a ?search=email,<term> term in any case
 // (the same matching the list uses). Matches nothing when the query didn't
 // search by email
+// "tirzah@gmail.com" -> "ti•••@gmail.com". Keeps 2 characters of the part
+// before @, or 1 when that part has 3 or fewer, and the whole domain
+export const maskEmail = (email: string) => {
+  const at = email.lastIndexOf('@');
+  if (at <= 0) return '•••';
+
+  const local = email.slice(0, at);
+  const kept = local.slice(0, local.length <= 3 ? 1 : 2);
+
+  return `${kept}•••${email.slice(at)}`;
+};
+
 export const emailSearchOf = (query: Partial<IQuery>) => {
   // Filters on any column arrive as extra query keys
   const { email } = query as { email?: unknown };
@@ -656,11 +668,21 @@ export class AuthService {
         'user.ratingsCount',
         'user.isOnline',
         'user.createdAt',
+        'user.email',
       ])
       .orderBy('user.firstName', 'ASC')
       .take(25)
       .getMany();
-    return { status: 'success', data: users.map(toPublicUser) };
+
+    // The email is only read to mask it: people with the same name can be told
+    // apart without showing anyone's address
+    return {
+      status: 'success',
+      data: users.map((user) => ({
+        ...toPublicUser(user),
+        maskedEmail: maskEmail(user.email),
+      })),
+    };
   }
 
   async requestPhoneChange(
@@ -762,7 +784,8 @@ export class AuthService {
       .digest('hex');
     if (expected !== user.phoneOtpHash) {
       await this.userRepo.increment({ id: userId }, 'phoneOtpAttempts', 1);
-      throw new UnauthorizedException('Invalid verification code');
+      // Not 401: the app signs the user out on a 401
+      throw new BadRequestException('Invalid verification code');
     }
 
     const duplicate = await this.userRepo.findOne({

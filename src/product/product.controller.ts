@@ -51,7 +51,9 @@ export class ProductController {
     createProductDto.userId = user.id;
     createProductDto.campusId = user.campusId;
 
-    if (createProductDto.storeId) createProductDto.isStoreProduct = true;
+    // Set by the server: a store product needs a store (ValidProductStoreGuard
+    // checks it exists and is the caller's)
+    createProductDto.isStoreProduct = !!createProductDto.storeId;
 
     return this.productService.create(createProductDto);
   }
@@ -134,7 +136,10 @@ export class ProductController {
       );
     }
 
-    if (storeId) updateProductDto.isStoreProduct = true;
+    // Only changes with storeId: moving into a store makes it a store product,
+    // and storeId: null takes it out. Never taken from the app on its own
+    if (storeId === undefined) delete updateProductDto.isStoreProduct;
+    else updateProductDto.isStoreProduct = !!storeId;
 
     return this.productService.update(id, updateProductDto);
   }

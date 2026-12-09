@@ -1,0 +1,24 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/change-phone"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "phoneNumber": "8012345678",
+          "countryCode": "+234"
+      }
+response:
+  statusCode: 201
+  statusText: Created
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "status": "success",
+          "message": "Verification code sent"
+      }
+order: 1000

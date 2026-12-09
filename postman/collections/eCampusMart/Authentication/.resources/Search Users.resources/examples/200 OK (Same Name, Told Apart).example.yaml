@@ -1,0 +1,46 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/users/search?q=tirzah"
+  method: GET
+  queryParams:
+    q: "tirzah"
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "data": [
+          {
+            "id": "91a8ea62-98ce-4168-9a4a-61fc93aaf2dc",
+            "firstName": "Tirzah",
+            "lastName": "Daniel",
+            "photo": null,
+            "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+            "bio": null,
+            "ratingsAverage": 0,
+            "ratingsCount": 0,
+            "isOnline": false,
+            "createdAt": "2026-10-03T12:05:09.097Z",
+            "maskedEmail": "ti•••@gmail.com"
+          },
+          {
+            "id": "3c5e7a19-2b4d-4f6a-8e1c-9d0b7a6f5e42",
+            "firstName": "Tirzah",
+            "lastName": "Daniel",
+            "photo": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/tirzah.jpg",
+            "campusId": "1db58222-b2ea-48ac-8acd-d7796f4167b8",
+            "bio": "Final year, Law",
+            "ratingsAverage": 4.5,
+            "ratingsCount": 2,
+            "isOnline": true,
+            "createdAt": "2025-09-21T08:14:30.512Z",
+            "maskedEmail": "td•••@yahoo.com"
+          }
+        ]
+      }
+order: 1000

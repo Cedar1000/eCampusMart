@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { StoreProductFlagsFix } from './store-product-flags.fix';
 import { BullModule } from '@nestjs/bullmq';
 
 import { ProductService } from './product.service';
@@ -57,6 +58,7 @@ import { NotificationModule } from 'src/notification/notification.module';
     ProductViewService,
     ProductFavouriteService,
     ProductProcessor,
+    StoreProductFlagsFix,
   ],
 })
 export class ProductModule {}

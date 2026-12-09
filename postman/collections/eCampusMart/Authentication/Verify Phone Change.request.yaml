@@ -1,0 +1,26 @@
+$kind: http-request
+description: |-
+  Step 2 of changing your phone number: confirms the code texted by **Change Phone**, then saves the new number on your account.
+
+  **Body:** `otp`, the code from the SMS, sent as a string.
+
+  **Errors:**
+  - 400: a wrong code ("Invalid verification code"). It used to be 401; it's 400 now so the app doesn't sign the user out.
+  - 400: no code requested yet ("Request a phone verification code first").
+  - 400: the code has expired, after 10 minutes ("Verification code has expired").
+  - 403: after 5 wrong codes, the code stops working ("Too many wrong attempts. Request a new code."). Request a new one with **Change Phone**.
+  - 409: a verified account took the number in the meantime.
+url: "{{URL}}/auth/change-phone/verify"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "otp": "482913"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Verify Phone Change.resources/examples
+order: 19000

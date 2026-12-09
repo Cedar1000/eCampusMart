@@ -16,8 +16,10 @@ beforeAll(() => {
 });
 
 describe('DELETE /auth/me', () => {
-  const setup = () => {
-    const row = { id: USER, isActive: true, tokenVersion: 2 };
+  const setup = (clerkId: string | null = null) => {
+    const row = { id: USER, isActive: true, tokenVersion: 2, clerkId };
+    const users = { findOne: jest.fn(() => ({ id: USER, clerkId })) };
+    const clerk = { deleteUser: jest.fn() };
     const manager = {
       update: jest.fn((_entity: unknown, _where: object, changes: object) => {
         Object.assign(row, changes);
@@ -42,6 +44,7 @@ describe('DELETE /auth/me', () => {
     const unused = {} as never;
 
     const service = new AuthService(
+      users as never,
       unused,
       unused,
       unused,
@@ -49,14 +52,13 @@ describe('DELETE /auth/me', () => {
       unused,
       unused,
       unused,
-      unused,
-      unused,
+      clerk as never,
       dataSource as never,
       pushTokens as never,
       chatGateway as never,
     );
 
-    return { service, row, pushTokens, chatGateway };
+    return { service, row, pushTokens, chatGateway, clerk };
   };
 
   it('deactivates the account and ends its sessions on every phone', async () => {
@@ -69,6 +71,22 @@ describe('DELETE /auth/me', () => {
     expect(row.tokenVersion).toBe(3);
     expect(pushTokens.delete).toHaveBeenCalledWith({ userId: USER });
     expect(chatGateway.disconnectUser).toHaveBeenCalledWith(USER);
+  });
+
+  it('deletes the Clerk user of a Google or Apple account', async () => {
+    const { service, clerk } = setup('user_clerk');
+
+    await service.deactivateUser(USER);
+
+    expect(clerk.deleteUser).toHaveBeenCalledWith('user_clerk');
+  });
+
+  it("doesn't call Clerk for an email account", async () => {
+    const { service, clerk } = setup(null);
+
+    await service.deactivateUser(USER);
+
+    expect(clerk.deleteUser).not.toHaveBeenCalled();
   });
 });
 

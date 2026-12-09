@@ -1,0 +1,33 @@
+$kind: http-request
+description: |-
+  Starts KYC: Paystack checks the user's BVN against a bank account in their name.
+
+  **Body:**
+  - `bvn`: 11 digits.
+  - `accountNumber`: 10 digits (NUBAN).
+  - `bankCode`: the bank's `code` from `GET /wallet/banks`.
+
+  **What happens:**
+  - The response is `status: "pending"` straight away. Paystack decides later, and the result is saved when it tells the server.
+  - Poll **BVN Status** to show the result. It changes to `verified` or `failed`, and `failed` comes with Paystack's reason.
+  - The account must be in the same first and last name as the user's profile, or Paystack fails the check.
+
+  **Errors:**
+  - 400: invalid field formats.
+  - 502: Paystack couldn't be reached or refused the request ("Could not start BVN verification" or "Could not create Paystack customer"). Try again.
+url: "{{URL}}/auth/verify-bvn"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "bvn": "22212345678",
+        "accountNumber": "0123456789",
+        "bankCode": "058"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Verify BVN.resources/examples
+order: 20000

@@ -1,0 +1,24 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/change-phone/verify"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "otp": "000000"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "Invalid verification code",
+          "error": "Bad Request",
+          "statusCode": 400
+      }
+order: 2000

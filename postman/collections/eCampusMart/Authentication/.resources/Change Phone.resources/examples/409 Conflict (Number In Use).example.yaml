@@ -1,0 +1,25 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/change-phone"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "phoneNumber": "8012345678",
+          "countryCode": "+234"
+      }
+response:
+  statusCode: 409
+  statusText: Conflict
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "A verified account already uses that number",
+          "error": "Conflict",
+          "statusCode": 409
+      }
+order: 3000

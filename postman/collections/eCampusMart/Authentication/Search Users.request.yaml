@@ -1,0 +1,20 @@
+$kind: http-request
+description: |-
+  Finds active users by name, email or phone number, for the Send screen. `q` must have at least 2 characters. Up to 25 results, sorted by first name.
+
+  Each result has the public fields (`id`, `firstName`, `lastName`, `photo`, `campusId`, `bio`, `ratingsAverage`, `ratingsCount`, `isOnline`, `createdAt`) plus **`maskedEmail`**, so two people with the same name can be told apart:
+
+  - It keeps the first 2 characters before `@`, or only the first one when that part has 3 characters or fewer. The rest becomes `•••`, and the domain is kept whole: `tirzah@gmail.com` gives `ti•••@gmail.com`, and `abc@x.com` gives `a•••@x.com`.
+  - The full email and the phone number are never returned, even when the search matched on them.
+
+  **Errors:** 400 "Search must contain at least 2 characters".
+url: "{{URL}}/auth/users/search?q=tirzah"
+method: GET
+queryParams:
+  q: "tirzah"
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Search Users.resources/examples
+order: 17000

@@ -1,0 +1,33 @@
+$kind: http-request
+description: |-
+  Step 1 of changing your phone number: texts a 6-digit code to the **new** number. The number isn't changed until you confirm the code with **Verify Phone Change**.
+
+  **Body:**
+  - `phoneNumber`: 7 to 15 digits, without the country code.
+  - `countryCode`: e.g. `+234` or `234`.
+
+  **What happens:**
+  - The code lasts 10 minutes.
+  - You can ask for a new code once a minute. Asking again replaces the old code, and you can send a different number.
+
+  **Errors:**
+  - 400: an invalid number, or a new code requested within a minute ("Wait a minute before requesting another code").
+  - 409: a verified account already uses that number.
+  - 502: the SMS couldn't be sent ("Could not send verification code"). Try again.
+
+  `PATCH /auth/update-me` can't change the phone number; this is the only way.
+url: "{{URL}}/auth/change-phone"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "phoneNumber": "8012345678",
+        "countryCode": "+234"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Change Phone.resources/examples
+order: 18000

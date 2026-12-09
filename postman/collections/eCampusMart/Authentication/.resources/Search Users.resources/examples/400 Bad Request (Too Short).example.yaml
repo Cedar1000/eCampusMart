@@ -1,0 +1,20 @@
+$kind: http-example
+request:
+  url: "{{URL}}/auth/users/search?q=t"
+  method: GET
+  queryParams:
+    q: "t"
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "Search must contain at least 2 characters",
+          "error": "Bad Request",
+          "statusCode": 400
+      }
+order: 2000

@@ -1,0 +1,19 @@
+$kind: http-request
+description: |-
+  The user's BVN verification status, for the Profile and KYC screens.
+
+  `data.status` is one of:
+  - **`not-started`:** **Verify BVN** hasn't been called.
+  - **`pending`:** waiting for Paystack's result. Poll every few seconds, or when the screen opens.
+  - **`verified`:** done.
+  - **`failed`:** Paystack's reason is in `data.message`. The user can call **Verify BVN** again.
+
+  The BVN itself is never returned.
+url: "{{URL}}/auth/bvn-status"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/BVN Status.resources/examples
+order: 21000
