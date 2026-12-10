@@ -1,0 +1,25 @@
+$kind: http-example
+request:
+  url: "{{URL}}/kyc/webhook"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "webhook_type": "status.updated",
+          "session_id": "7c1e9a52-3f0b-4d6e-9a1c-2b8f5e4d7a10",
+          "status": "Approved",
+          "vendor_data": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "received": true
+      }
+order: 1000

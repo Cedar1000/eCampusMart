@@ -1,4 +1,19 @@
 $kind: http-request
+description: |-
+  The signed-in user, with their `wallet`, `productStore`, `serviceStore` and `kyc`.
+
+  **`kyc`** (also on the user from login): `{ status, ninLastDigits, verifiedAt }`.
+  - `status`: one of
+    - `unverified`: never checked.
+    - `verified`
+    - `in_review`
+    - `declined`
+  - `ninLastDigits`: the last 3 digits of the NIN checked, or `null`. The full NIN is never returned.
+  - `verifiedAt`: set only when `verified`.
+
+  A user who has never been checked has `{ "status": "unverified", "ninLastDigits": null, "verifiedAt": null }`.
+
+  Adding a bank account and withdrawing need `verified`; see **Verify NIN**. Refresh this after a `kyc-updated` notification.
 url: "{{URL}}/auth/me"
 method: GET
 body:

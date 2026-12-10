@@ -1,0 +1,45 @@
+$kind: http-request
+description: |-
+  Checks the signed-in user's NIN with NIMC (through Didit), using the first and last name on their profile and the date of birth sent here. Users need `verified` before they can add a bank account or withdraw.
+
+  **Body:**
+  - `nin`: 11 digits.
+  - `dateOfBirth`: `YYYY-MM-DD`. Must be a real date, and the user must be at least 13.
+
+  **Response** (200): `data: { status, ninLastDigits, verifiedAt }`.
+  - `verified`: NIMC fully matched the name and date of birth. `verifiedAt` is set.
+  - `in_review`: a partial or unclear match. A person checks it, and the user gets a `kyc-updated` notification and push (`data.status` is `verified` or `declined`) when it's settled. Refresh `GET /auth/me` then.
+  - `declined`: no match, or NIMC has no record of the NIN. The user can try again.
+
+  The full NIN is never returned, only its last 3 digits. The same object is on the user from `GET /auth/me` and login, as `kyc`. A user who has never been checked has `{ "status": "unverified", "ninLastDigits": null, "verifiedAt": null }`.
+
+  **Errors** (body `{ message }`):
+  - 400: malformed `nin` or `dateOfBirth`, or NIMC couldn't read the details ("NIMC couldn't read these details. Check your NIN and date of birth.").
+  - 409: already verified, a check is in review, or a check is still running.
+  - 409: "This NIN is already verified on another account."
+  - 429: more than 3 checks in 24 hours.
+  - 503: "Couldn't reach NIMC. Try again in a few minutes." This doesn't use up one of the 3 tries.
+
+  NIMC can be slow: allow up to 70 s for the response.
+
+  **Sandbox only** (the server's `DIDIT_MODE=sandbox`): these NINs are answered without calling NIMC:
+  - `00000000001` gives `declined`.
+  - `00000000002` gives `in_review`.
+  - `00000000003` gives 503.
+
+  Any other NIN in sandbox comes back `verified`. With the live server these are ordinary NINs.
+url: "{{URL}}/kyc/nin"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "nin": "12345678901",
+        "dateOfBirth": "2001-05-14"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Verify NIN.resources/examples
+order: 22000

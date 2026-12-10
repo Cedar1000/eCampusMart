@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { WalletController } from './wallet.controller';
 import { WalletService } from './wallet.service';
+import { KycService } from 'src/kyc/kyc.service';
 
 describe('WalletController', () => {
   let controller: WalletController;
@@ -20,6 +21,7 @@ describe('WalletController', () => {
           provide: WalletService,
           useValue: walletService,
         },
+        { provide: KycService, useValue: { isVerified: jest.fn() } },
       ],
     }).compile();
 

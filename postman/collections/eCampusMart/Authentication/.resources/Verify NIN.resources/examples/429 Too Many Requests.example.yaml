@@ -1,0 +1,24 @@
+$kind: http-example
+request:
+  url: "{{URL}}/kyc/nin"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "nin": "12345678901",
+          "dateOfBirth": "2001-05-14"
+      }
+response:
+  statusCode: 429
+  statusText: Too Many Requests
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": "You've used your 3 NIN checks for today. Try again in 24 hours.",
+          "statusCode": 429
+      }
+order: 7000

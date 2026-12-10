@@ -1,0 +1,38 @@
+$kind: http-request
+description: |-
+  **Called by Didit, not the app.** Set this URL in Didit's console. It's documented here for the backend only.
+
+  When a person settles a NIN check that was `in_review`, Didit sends `status.updated`:
+  - `Approved` makes it `verified`.
+  - `Declined` makes it `declined`.
+
+  The user then gets a `kyc-updated` notification and push with `data.status`.
+
+  **Security:** no sign-in. The server checks:
+  - `X-Signature`, a hex HMAC-SHA256 of the raw body with `DIDIT_WEBHOOK_SECRET`. `X-Signature-Previous` is also accepted while the secret is being rotated.
+  - `X-Timestamp`, which must be within 5 minutes.
+
+  **Behaviour:**
+  - Repeats, and checks that aren't in review, are ignored.
+
+  **Response:**
+  - 200 `{ "received": true }`.
+  - 401 for a bad or stale signature.
+url: "{{URL}}/kyc/webhook"
+method: POST
+headers:
+  X-Signature: "<hex HMAC-SHA256 of the raw body>"
+  X-Timestamp: "<unix seconds>"
+body:
+  type: json
+  content: |-
+    {
+        "webhook_type": "status.updated",
+        "session_id": "7c1e9a52-3f0b-4d6e-9a1c-2b8f5e4d7a10",
+        "status": "Approved",
+        "vendor_data": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3"
+    }
+auth:
+  type: noauth
+examples: ./.resources/Didit Webhook.resources/examples
+order: 24000

@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
   BadGatewayException,
 } from '@nestjs/common';
+import { KYC_USER_FIELDS, toKycSummary } from 'src/kyc/kyc.constants';
 
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -1244,20 +1245,36 @@ export class AuthService {
     user: T,
     includeBankAccounts = false,
   ) {
-    const [wallet, productStore, serviceStore] = await Promise.all([
+    const [wallet, productStore, serviceStore, kycRow] = await Promise.all([
       this.walletService.findByUserId(user.id, includeBankAccounts),
       this.productStoreService.findByUserId(user.id),
       this.serviceStoreService.findByOwnerId(user.id),
+      // The KYC columns are never loaded with the user; only this summary is shown
+      this.userRepo.findOne({
+        where: { id: user.id },
+        select: {
+          id: true,
+          kycStatus: true,
+          ninLastDigits: true,
+          kycVerifiedAt: true,
+        },
+      }),
     ]);
 
+    // A just-saved user carries every column, the KYC ones included: only the
+    // `kyc` summary below goes out
+    const shown: Record<string, unknown> = { ...user };
+    for (const field of KYC_USER_FIELDS) delete shown[field];
+
     return {
-      ...user,
+      ...(shown as T),
       wallet: {
         ...wallet,
         balance: wallet?.balance ? wallet.balance / 100 : 0,
       } as Wallet,
       productStore,
       serviceStore,
+      kyc: toKycSummary(kycRow),
     };
   }
 

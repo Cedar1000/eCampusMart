@@ -1,0 +1,375 @@
+import { createHmac } from 'crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { mapDiditResponse } from './didit.client';
+import { isValidKycDob } from './dto/verify-nin.dto';
+import { decryptNin, encryptNin, hashNin } from './nin-crypto';
+import { KycService } from './kyc.service';
+import { toKycSummary } from './kyc.constants';
+
+process.env.KYC_ENCRYPTION_KEY = 'test-key-that-is-at-least-32-characters-long';
+
+describe('mapDiditResponse', () => {
+  it('verifies only an Approved full match', () => {
+    expect(
+      mapDiditResponse({
+        request_id: 'r1',
+        status: 'Approved',
+        match_type: 'full_match',
+      }),
+    ).toEqual({ kind: 'result', status: 'verified', requestId: 'r1' });
+  });
+
+  it('sends an Approved partial match to review', () => {
+    expect(
+      mapDiditResponse({
+        request_id: 'r1',
+        status: 'Approved',
+        match_type: 'partial_match',
+      }),
+    ).toMatchObject({ status: 'in_review' });
+  });
+
+  it('maps In Review and Declined', () => {
+    expect(mapDiditResponse({ status: 'In Review' })).toMatchObject({
+      status: 'in_review',
+    });
+    expect(
+      mapDiditResponse({ status: 'Declined', match_type: 'no_match' }),
+    ).toMatchObject({ status: 'declined' });
+    expect(
+      mapDiditResponse({
+        status: 'Declined',
+        validations: [{ outcome_code: 'DOCUMENT_NOT_FOUND' }],
+      }),
+    ).toMatchObject({ status: 'declined' });
+  });
+
+  it('treats a registry outage as unavailable', () => {
+    expect(
+      mapDiditResponse({
+        status: 'In Review',
+        validations: [{ outcome_code: 'REGISTRY_UNAVAILABLE' }],
+      }),
+    ).toEqual({ kind: 'unavailable' });
+    expect(
+      mapDiditResponse({
+        status: 'In Review',
+        errors: [{ code: 'REGISTRY_ERROR' }],
+      }),
+    ).toEqual({ kind: 'unavailable' });
+  });
+});
+
+describe('isValidKycDob', () => {
+  const today = new Date(Date.UTC(2026, 11, 10));
+  it.each([
+    ['2000-02-29', true],
+    ['2013-12-10', true],
+    ['2013-12-11', false],
+    ['2001-02-29', false],
+    ['2000-13-01', false],
+    ['10/12/2000', false],
+    ['2030-01-01', false],
+  ])('%s → %s', (dob, ok) => expect(isValidKycDob(dob, today)).toBe(ok));
+});
+
+describe('nin crypto', () => {
+  it('round-trips and never stores the NIN in clear', () => {
+    const stored = encryptNin('12345678901');
+    expect(stored).not.toContain('12345678901');
+    expect(decryptNin(stored)).toBe('12345678901');
+    expect(encryptNin('12345678901')).not.toBe(stored);
+    expect(hashNin('12345678901')).toBe(hashNin('12345678901'));
+  });
+});
+
+describe('toKycSummary', () => {
+  it('defaults to unverified', () => {
+    expect(toKycSummary(null)).toEqual({
+      status: 'unverified',
+      ninLastDigits: null,
+      verifiedAt: null,
+    });
+  });
+});
+
+const makeService = (
+  opts: { mode?: string; user?: object; didit?: object } = {},
+) => {
+  const users = {
+    findOne: jest.fn().mockResolvedValue(
+      opts.user ?? {
+        id: 'u1',
+        firstName: 'Ada',
+        lastName: 'Obi',
+        kycStatus: 'unverified',
+      },
+    ),
+    exists: jest.fn().mockResolvedValue(false),
+    update: jest.fn().mockResolvedValue({}),
+  };
+  const checks = {
+    update: jest.fn(),
+    delete: jest.fn(),
+  };
+  const txRepo = {
+    exists: jest.fn().mockResolvedValue(false),
+    count: jest.fn().mockResolvedValue(0),
+    create: jest.fn((x: object) => x),
+    save: jest.fn((x: object) => ({ id: 'c1', ...x })),
+  };
+  const dataSource = {
+    transaction: jest.fn((fn: (m: unknown) => unknown) =>
+      fn({ query: jest.fn(), getRepository: () => txRepo }),
+    ),
+  };
+  const didit = {
+    checkNin: jest.fn().mockResolvedValue(
+      opts.didit ?? {
+        kind: 'result',
+        status: 'verified',
+        requestId: 'req-1',
+      },
+    ),
+  };
+  const config = {
+    get: (k: string) =>
+      ({ DIDIT_MODE: opts.mode ?? 'live', DIDIT_WEBHOOK_SECRET: 'whsec' })[k],
+  };
+  const notifications = { create: jest.fn() };
+  const push = { send: jest.fn() };
+
+  const service = new KycService(
+    users as never,
+    checks as never,
+    dataSource as never,
+    didit as never,
+    config as never,
+    notifications as never,
+    push as never,
+  );
+
+  return { service, users, checks, txRepo, didit, notifications, push };
+};
+
+// What the first users.update call wrote
+const savedWith = (mock: jest.Mock) =>
+  (mock.mock.calls[0] as [unknown, Record<string, string>])[1];
+
+const dto = { nin: '12345678901', dateOfBirth: '2000-01-31' };
+
+describe('KycService.verifyNin', () => {
+  it('verifies, stores the NIN encrypted and returns only the last 3 digits', async () => {
+    const { service, users, didit, checks } = makeService();
+    const res = await service.verifyNin('u1', dto);
+
+    expect(didit.checkNin).toHaveBeenCalledWith({
+      nin: '12345678901',
+      dateOfBirth: '2000-01-31',
+      firstName: 'Ada',
+      lastName: 'Obi',
+      userId: 'u1',
+    });
+    expect(res.data).toMatchObject({
+      status: 'verified',
+      ninLastDigits: '901',
+    });
+    expect(JSON.stringify(res)).not.toContain('12345678901');
+
+    const saved = savedWith(users.update);
+    expect(saved).toMatchObject({
+      kycStatus: 'verified',
+      ninLastDigits: '901',
+      kycRequestId: 'req-1',
+    });
+    expect(saved.ninEncrypted).not.toContain('12345678901');
+    expect(checks.update).toHaveBeenCalledWith(
+      { id: 'c1' },
+      { status: 'verified', requestId: 'req-1' },
+    );
+  });
+
+  it('409s when already verified or in review', async () => {
+    for (const kycStatus of ['verified', 'in_review']) {
+      const { service } = makeService({ user: { id: 'u1', kycStatus } });
+      await expect(service.verifyNin('u1', dto)).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    }
+  });
+
+  it('409s when the NIN is verified on another account', async () => {
+    const { service, users, didit } = makeService();
+    users.exists.mockResolvedValue(true);
+    await expect(service.verifyNin('u1', dto)).rejects.toThrow(
+      'another account',
+    );
+    expect(didit.checkNin).not.toHaveBeenCalled();
+  });
+
+  it('429s after 3 checks in 24 hours', async () => {
+    const { service, txRepo, didit } = makeService();
+    txRepo.count.mockResolvedValue(3);
+    const err = await service
+      .verifyNin('u1', dto)
+      .catch((e: HttpException) => e);
+    expect((err as HttpException).getStatus()).toBe(429);
+    expect(didit.checkNin).not.toHaveBeenCalled();
+  });
+
+  it('503s without counting when NIMC is unreachable', async () => {
+    const { service, checks, users } = makeService({
+      didit: { kind: 'unavailable' },
+    });
+    await expect(service.verifyNin('u1', dto)).rejects.toBeInstanceOf(
+      ServiceUnavailableException,
+    );
+    expect(checks.delete).toHaveBeenCalledWith({ id: 'c1' });
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it('400s without counting when NIMC rejects the input', async () => {
+    const { service, checks } = makeService({
+      didit: { kind: 'rejected-input' },
+    });
+    await expect(service.verifyNin('u1', dto)).rejects.toBeInstanceOf(
+      BadRequestException,
+    );
+    expect(checks.delete).toHaveBeenCalled();
+  });
+
+  it('answers the sandbox test NINs without calling Didit', async () => {
+    const { service, didit } = makeService({ mode: 'sandbox' });
+    const declined = await service.verifyNin('u1', {
+      ...dto,
+      nin: '00000000001',
+    });
+    expect(declined.data.status).toBe('declined');
+    const review = await service.verifyNin('u1', {
+      ...dto,
+      nin: '00000000002',
+    });
+    expect(review.data.status).toBe('in_review');
+    await expect(
+      service.verifyNin('u1', { ...dto, nin: '00000000003' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(didit.checkNin).not.toHaveBeenCalled();
+  });
+
+  it('sends the test NINs to Didit in live mode', async () => {
+    const { service, didit } = makeService({ mode: 'live' });
+    await service.verifyNin('u1', { ...dto, nin: '00000000001' });
+    expect(didit.checkNin).toHaveBeenCalled();
+  });
+});
+
+describe('KycService.reset', () => {
+  it('404s in live mode', async () => {
+    const { service } = makeService({ mode: 'live' });
+    await expect(service.reset('u1')).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('clears status and tries in sandbox', async () => {
+    const { service, users, checks } = makeService({ mode: 'sandbox' });
+    const res = await service.reset('u1');
+    expect(res.data.status).toBe('unverified');
+    expect(savedWith(users.update)).toMatchObject({
+      kycStatus: 'unverified',
+      ninHash: null,
+    });
+    expect(checks.delete).toHaveBeenCalledWith({ userId: 'u1' });
+  });
+});
+
+describe('KycService webhook', () => {
+  const body = Buffer.from('{"session_id":"req-1"}');
+  const sig = createHmac('sha256', 'whsec').update(body).digest('hex');
+  const now = 1_800_000_000;
+
+  it('accepts a valid signature, current or previous', () => {
+    const { service } = makeService();
+    expect(() =>
+      service.verifyWebhook(
+        body,
+        { 'x-signature': sig, 'x-timestamp': String(now) },
+        now,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      service.verifyWebhook(
+        body,
+        {
+          'x-signature': 'ab',
+          'x-signature-previous': sig,
+          'x-timestamp': String(now),
+        },
+        now,
+      ),
+    ).not.toThrow();
+  });
+
+  it('rejects a bad or stale signature', () => {
+    const { service } = makeService();
+    expect(() =>
+      service.verifyWebhook(
+        body,
+        { 'x-signature': 'deadbeef', 'x-timestamp': String(now) },
+        now,
+      ),
+    ).toThrow(UnauthorizedException);
+    expect(() =>
+      service.verifyWebhook(
+        body,
+        { 'x-signature': sig, 'x-timestamp': String(now - 301) },
+        now,
+      ),
+    ).toThrow(UnauthorizedException);
+  });
+
+  it('settles an in-review check and notifies the user', async () => {
+    const { service, users, notifications, push } = makeService({
+      user: { id: 'u1', kycStatus: 'in_review', kycRequestId: 'req-1' },
+    });
+    await service.settleFromWebhook({
+      webhook_type: 'status.updated',
+      session_id: 'req-1',
+      status: 'Approved',
+      vendor_data: 'u1',
+    });
+    expect(savedWith(users.update)).toMatchObject({
+      kycStatus: 'verified',
+    });
+    expect(notifications.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'kyc-updated',
+        data: { status: 'verified' },
+      }),
+    );
+    expect(push.send).toHaveBeenCalledWith(
+      ['u1'],
+      expect.objectContaining({
+        data: { type: 'kyc-updated', status: 'verified' },
+      }),
+    );
+  });
+
+  it('ignores repeats and checks that are not in review', async () => {
+    const { service, users, notifications } = makeService({
+      user: { id: 'u1', kycStatus: 'verified' },
+    });
+    await service.settleFromWebhook({
+      webhook_type: 'status.updated',
+      session_id: 'req-1',
+      status: 'Declined',
+    });
+    expect(users.update).not.toHaveBeenCalled();
+    expect(notifications.create).not.toHaveBeenCalled();
+  });
+});

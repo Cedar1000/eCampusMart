@@ -1,0 +1,28 @@
+$kind: http-example
+request:
+  url: "{{URL}}/kyc/nin"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "nin": "1234",
+          "dateOfBirth": "2001-02-30"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    Content-Type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+          "message": [
+              "nin must be 11 digits",
+              "dateOfBirth must be a real date (YYYY-MM-DD) and you must be at least 13"
+          ],
+          "error": "Bad Request",
+          "statusCode": 400
+      }
+order: 4000

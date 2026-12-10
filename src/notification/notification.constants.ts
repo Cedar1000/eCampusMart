@@ -64,6 +64,11 @@ export type PushData =
       senderName: string;
     }
   | { type: 'subscription-updated'; storeId: string; status: string }
+  // A NIN check that was in review was settled
+  | {
+      type: 'kyc-updated';
+      status: 'verified' | 'declined' | 'in_review' | 'unverified';
+    }
   | { type: 'free-plan-ending'; storeId: string; stage: '3d' | '1d' | 'ended' }
   // orderId is null for a service store review
   | { type: 'review-received'; orderId: string | null; stars: number };

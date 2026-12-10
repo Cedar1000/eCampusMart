@@ -8,9 +8,11 @@ import {
   Param,
   Patch,
   HttpCode,
+  UseGuards,
 } from '@nestjs/common';
 
 import { WalletService } from './wallet.service';
+import { KycVerifiedGuard } from 'src/kyc/kyc-verified.guard';
 import { InitializeTransactionDto } from './dto/initialize-transaction.dto';
 import { CurrentUser } from 'src/auth/decorators/get-current-user.decorator';
 import { User } from 'src/auth/entities/user.entity';
@@ -113,6 +115,7 @@ export class WalletController {
 
   @Post('withdraw')
   @HttpCode(200)
+  @UseGuards(KycVerifiedGuard)
   withdraw(@Body() payload: WithdrawWalletDto, @CurrentUser() user: User) {
     return this.walletService.withdraw(user.id, payload);
   }

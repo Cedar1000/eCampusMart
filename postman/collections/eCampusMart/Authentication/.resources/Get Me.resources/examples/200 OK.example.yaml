@@ -59,6 +59,11 @@ response:
             "id": "513ce376-0dc1-451f-9dc5-eb9686a9d1d8",
             "name": "Sweet Crumbs Bakery",
             "logo": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790619525/ECampusMart/cake_brand_dvpbz5.jpg"
+          },
+          "kyc": {
+            "status": "verified",
+            "ninLastDigits": "901",
+            "verifiedAt": "2026-12-10T14:05:12.481Z"
           }
         }
       }

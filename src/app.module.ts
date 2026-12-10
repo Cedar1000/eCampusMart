@@ -50,6 +50,7 @@ import { OrderModule } from './order/order.module';
 import { NotificationModule } from './notification/notification.module';
 import { ReviewModule } from './review/review.module';
 import { BankAccountModule } from './bank-account/bank-account.module';
+import { KycModule } from './kyc/kyc.module';
 
 @Module({
   imports: [
@@ -94,6 +95,7 @@ import { BankAccountModule } from './bank-account/bank-account.module';
     NotificationModule,
     ReviewModule,
     BankAccountModule,
+    KycModule,
   ],
   controllers: [AppController],
   providers: [AppService],
@@ -117,6 +119,7 @@ export class AppModule implements NestModule {
         { path: 'auth/create-password/:token', method: RequestMethod.PATCH },
         { path: 'subscription/webhook', method: RequestMethod.POST },
         { path: 'webhook/paystack', method: RequestMethod.POST },
+        { path: 'kyc/webhook', method: RequestMethod.POST },
       )
       .forRoutes('*');
   }

@@ -9,6 +9,11 @@ export enum UserRole {
   SUPER_ADMIN = 'super-admin',
 }
 
+// One NIN can be verified on one account only
+@Index('UQ_user_verified_nin', ['ninHash'], {
+  unique: true,
+  where: `"kycStatus" = 'verified'`,
+})
 @Entity()
 export class User extends BaseEntity {
   @Column()
@@ -93,6 +98,29 @@ export class User extends BaseEntity {
 
   @Column({ nullable: true, select: false })
   passwordChangedAt?: Date;
+
+  // KYC: the NIN check with Didit (see src/kyc). Never loaded with the user:
+  // /auth/me and login build `kyc` from these on purpose
+  @Column({ type: 'varchar', default: 'unverified', select: false })
+  kycStatus?: 'unverified' | 'verified' | 'in_review' | 'declined';
+
+  // AES-256-GCM, see src/kyc/nin-crypto.ts
+  @Column({ type: 'text', nullable: true, select: false })
+  ninEncrypted?: string | null;
+
+  // HMAC of the NIN, to find another account with it without decrypting
+  @Column({ type: 'varchar', nullable: true, select: false })
+  ninHash?: string | null;
+
+  @Column({ type: 'varchar', length: 3, nullable: true, select: false })
+  ninLastDigits?: string | null;
+
+  // Didit's request_id, which its webhooks call session_id
+  @Column({ type: 'varchar', nullable: true, select: false })
+  kycRequestId?: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true, select: false })
+  kycVerifiedAt?: Date | null;
 
   // Every token the user is given carries this. Logging out increases it, so all
   // their earlier tokens, on every device, stop working
@@ -190,6 +218,12 @@ export const USER_SECRET_FIELDS = [
   'resetPinTokenExpires',
   'passwordChangedAt',
   'tokenVersion',
+  'kycStatus',
+  'ninEncrypted',
+  'ninHash',
+  'ninLastDigits',
+  'kycRequestId',
+  'kycVerifiedAt',
   'passwordResetToken',
   'passwordResetTokenExpires',
   'emailChangeOtpHash',

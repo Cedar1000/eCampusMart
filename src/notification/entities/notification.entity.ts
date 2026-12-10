@@ -18,6 +18,8 @@ export enum NotificationType {
   TRANSFER_RECEIVED = 'transfer-received',
   SUBSCRIPTION_UPDATED = 'subscription-updated',
   FREE_PLAN_ENDING = 'free-plan-ending',
+  // A NIN check in review was settled; data.status is verified or declined
+  KYC_UPDATED = 'kyc-updated',
 }
 
 // What the app needs to open the notification's screen, e.g. { orderId } or

@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -15,6 +16,7 @@ import { CurrentUser } from 'src/auth/decorators/get-current-user.decorator';
 import { User } from 'src/auth/entities/user.entity';
 import type IQuery from 'interfaces/query.Interface';
 import { BankAccountService } from './bank-account.service';
+import { KycVerifiedGuard } from 'src/kyc/kyc-verified.guard';
 import { CreateBankAccountDto } from './dto/create-bank-account.dto';
 import { UpdateBankAccountDto } from './dto/update-bank-account.dto';
 import { TransactionPinDto } from 'src/wallet/dto/transaction-pin.dto';
@@ -24,6 +26,7 @@ export class BankAccountController {
   constructor(private readonly bankAccountService: BankAccountService) {}
 
   @Post()
+  @UseGuards(KycVerifiedGuard)
   @UsePipes(new ValidationPipe({ whitelist: true }))
   create(@Body() dto: CreateBankAccountDto, @CurrentUser() user: User) {
     return this.bankAccountService.create(user.id, dto);

@@ -1,0 +1,357 @@
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { createHmac, timingSafeEqual } from 'crypto';
+import { DataSource, MoreThan, Not, Repository } from 'typeorm';
+
+import { User } from 'src/auth/entities/user.entity';
+import { NotificationType } from 'src/notification/entities/notification.entity';
+import { NotificationService } from 'src/notification/notification.service';
+import { PushService } from 'src/notification/push.service';
+import { DiditClient, DiditOutcome } from './didit.client';
+import { KycCheck } from './entities/kyc-check.entity';
+import {
+  KYC_DAILY_LIMIT,
+  KYC_IN_FLIGHT_MS,
+  KYC_MESSAGES,
+  KycStatus,
+  SANDBOX_TEST_NINS,
+  toKycSummary,
+} from './kyc.constants';
+import { VerifyNinDto } from './dto/verify-nin.dto';
+import { encryptNin, hashNin } from './nin-crypto';
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const WEBHOOK_MAX_AGE_S = 300;
+
+const KYC_SELECT = {
+  id: true,
+  firstName: true,
+  lastName: true,
+  kycStatus: true,
+  ninLastDigits: true,
+  kycRequestId: true,
+  kycVerifiedAt: true,
+} as const;
+
+const isUniqueViolation = (error: unknown) =>
+  (error as { code?: string })?.code === '23505';
+
+export interface DiditWebhookPayload {
+  session_id?: string;
+  status?: string;
+  vendor_data?: string;
+  webhook_type?: string;
+}
+
+@Injectable()
+export class KycService {
+  private readonly logger = new Logger(KycService.name);
+
+  constructor(
+    @InjectRepository(User) private readonly userRepo: Repository<User>,
+    @InjectRepository(KycCheck)
+    private readonly checkRepo: Repository<KycCheck>,
+    private readonly dataSource: DataSource,
+    private readonly didit: DiditClient,
+    private readonly config: ConfigService,
+    private readonly notificationService: NotificationService,
+    private readonly pushService: PushService,
+  ) {}
+
+  get isSandbox() {
+    return this.config.get<string>('DIDIT_MODE') === 'sandbox';
+  }
+
+  async getKyc(userId: string) {
+    const row = await this.userRepo.findOne({
+      where: { id: userId },
+      select: KYC_SELECT,
+    });
+
+    return toKycSummary(row);
+  }
+
+  async isVerified(userId: string) {
+    return (await this.getKyc(userId)).status === 'verified';
+  }
+
+  async verifyNin(userId: string, { nin, dateOfBirth }: VerifyNinDto) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: KYC_SELECT,
+    });
+
+    if (!user) throw new NotFoundException('User not found');
+
+    if (user.kycStatus === 'verified') {
+      throw new ConflictException(KYC_MESSAGES.alreadyVerified);
+    }
+
+    if (user.kycStatus === 'in_review') {
+      throw new ConflictException(KYC_MESSAGES.inReview);
+    }
+
+    const ninHash = hashNin(nin);
+
+    const taken = await this.userRepo.exists({
+      where: { ninHash, kycStatus: 'verified', id: Not(userId) },
+    });
+
+    if (taken) throw new ConflictException(KYC_MESSAGES.ninTaken);
+
+    const check = await this.startCheck(userId);
+
+    let outcome: DiditOutcome;
+    try {
+      outcome = await this.runCheck(nin, dateOfBirth, user);
+    } catch (error) {
+      await this.checkRepo.delete({ id: check.id });
+      throw error;
+    }
+
+    if (outcome.kind !== 'result') {
+      // Never reached a NIMC answer: not one of the user's 3 checks
+      await this.checkRepo.delete({ id: check.id });
+
+      if (outcome.kind === 'rejected-input') {
+        throw new BadRequestException(KYC_MESSAGES.rejectedInput);
+      }
+
+      throw new ServiceUnavailableException(KYC_MESSAGES.unavailable);
+    }
+
+    await this.checkRepo.update(
+      { id: check.id },
+      { status: outcome.status, requestId: outcome.requestId },
+    );
+
+    const verifiedAt = outcome.status === 'verified' ? new Date() : null;
+
+    try {
+      await this.userRepo.update(
+        { id: userId },
+        {
+          kycStatus: outcome.status,
+          ninEncrypted: encryptNin(nin),
+          ninHash,
+          ninLastDigits: nin.slice(-3),
+          kycRequestId: outcome.requestId,
+          kycVerifiedAt: verifiedAt,
+        },
+      );
+    } catch (error) {
+      // Another account verified this NIN while Didit was answering
+      if (!isUniqueViolation(error)) throw error;
+      throw new ConflictException(KYC_MESSAGES.ninTaken);
+    }
+
+    return {
+      status: 'success',
+      data: {
+        status: outcome.status,
+        ninLastDigits: nin.slice(-3),
+        verifiedAt,
+      },
+    };
+  }
+
+  // Sandbox only: back to unverified, with the day's checks cleared
+  async reset(userId: string) {
+    if (!this.isSandbox) throw new NotFoundException('Cannot DELETE /kyc/nin');
+
+    await this.userRepo.update(
+      { id: userId },
+      {
+        kycStatus: 'unverified',
+        ninEncrypted: null,
+        ninHash: null,
+        ninLastDigits: null,
+        kycRequestId: null,
+        kycVerifiedAt: null,
+      },
+    );
+    await this.checkRepo.delete({ userId });
+
+    return { status: 'success', data: toKycSummary(null) };
+  }
+
+  // Didit's signature: hex HMAC-SHA256 of the raw body with the webhook
+  // secret, in X-Signature (X-Signature-Previous while a secret is rotated)
+  verifyWebhook(
+    rawBody: Buffer | undefined,
+    headers: Record<string, string | string[] | undefined>,
+    nowS = Math.floor(Date.now() / 1000),
+  ) {
+    const secret = this.config.get<string>('DIDIT_WEBHOOK_SECRET');
+
+    if (!secret || !rawBody)
+      throw new UnauthorizedException('Invalid signature');
+
+    const timestamp = Number(headers['x-timestamp']);
+    if (
+      !Number.isFinite(timestamp) ||
+      Math.abs(nowS - timestamp) > WEBHOOK_MAX_AGE_S
+    ) {
+      throw new UnauthorizedException('Stale webhook');
+    }
+
+    const expected = createHmac('sha256', secret).update(rawBody).digest();
+    const matches = ['x-signature', 'x-signature-previous'].some((name) => {
+      const value = headers[name];
+      if (typeof value !== 'string' || !/^[0-9a-f]+$/i.test(value))
+        return false;
+      const given = Buffer.from(value, 'hex');
+      return (
+        given.length === expected.length && timingSafeEqual(given, expected)
+      );
+    });
+
+    if (!matches) throw new UnauthorizedException('Invalid signature');
+  }
+
+  // A person settled a check that was in review. Repeats are ignored
+  async settleFromWebhook(payload: DiditWebhookPayload) {
+    if (payload.webhook_type !== 'status.updated' || !payload.session_id)
+      return;
+
+    const status = (payload.status ?? '').toLowerCase();
+
+    const settled: KycStatus | null =
+      status === 'approved'
+        ? 'verified'
+        : status === 'declined'
+          ? 'declined'
+          : null;
+
+    if (!settled) return;
+
+    const user = await this.userRepo.findOne({
+      where: { kycRequestId: payload.session_id },
+      select: KYC_SELECT,
+    });
+
+    if (!user || user.kycStatus !== 'in_review') return;
+
+    if (payload.vendor_data && payload.vendor_data !== user.id) {
+      this.logger.warn(
+        `Didit webhook vendor_data doesn't match ${payload.session_id}`,
+      );
+      return;
+    }
+
+    let final: KycStatus = settled;
+    try {
+      await this.userRepo.update(
+        { id: user.id, kycStatus: 'in_review' },
+        {
+          kycStatus: settled,
+          kycVerifiedAt: settled === 'verified' ? new Date() : null,
+        },
+      );
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      // The NIN was verified on another account in the meantime
+      final = 'declined';
+      await this.userRepo.update(
+        { id: user.id, kycStatus: 'in_review' },
+        { kycStatus: final },
+      );
+    }
+
+    await this.checkRepo.update(
+      { requestId: payload.session_id },
+      { status: final },
+    );
+    await this.notifySettled(user.id, final);
+  }
+
+  private async notifySettled(userId: string, status: KycStatus) {
+    const verified = status === 'verified';
+    const title = verified ? 'Identity verified' : 'Identity check declined';
+    const body = verified
+      ? 'Your NIN is verified. You can now withdraw from your wallet.'
+      : "We couldn't verify your NIN. Check your details and try again.";
+
+    await this.notificationService.create({
+      userId,
+      type: NotificationType.KYC_UPDATED,
+      title,
+      body,
+      data: { status },
+    });
+
+    await this.pushService.send([userId], {
+      title,
+      body,
+      data: { type: 'kyc-updated', status },
+    });
+  }
+
+  // Counts the user's checks and records this one, under a per-user lock so
+  // two requests at once can't both take the last try
+  private async startCheck(userId: string) {
+    return await this.dataSource.transaction(async (manager) => {
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        `kyc:${userId}`,
+      ]);
+
+      const repo = manager.getRepository(KycCheck);
+
+      const running = await repo.exists({
+        where: {
+          userId,
+          status: 'pending',
+          createdAt: MoreThan(new Date(Date.now() - KYC_IN_FLIGHT_MS)),
+        },
+      });
+      if (running) throw new ConflictException(KYC_MESSAGES.running);
+
+      const used = await repo.count({
+        where: { userId, createdAt: MoreThan(new Date(Date.now() - DAY_MS)) },
+      });
+      if (used >= KYC_DAILY_LIMIT) {
+        throw new HttpException(
+          KYC_MESSAGES.limit,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+
+      return await repo.save(repo.create({ userId, status: 'pending' }));
+    });
+  }
+
+  private async runCheck(
+    nin: string,
+    dateOfBirth: string,
+    user: Pick<User, 'id' | 'firstName' | 'lastName'>,
+  ): Promise<DiditOutcome> {
+    if (this.isSandbox && nin in SANDBOX_TEST_NINS) {
+      const result = SANDBOX_TEST_NINS[nin];
+      if (result === 'unavailable') return { kind: 'unavailable' };
+      return {
+        kind: 'result',
+        status: result,
+        requestId: `sandbox-${result}-${Date.now()}`,
+      };
+    }
+
+    return await this.didit.checkNin({
+      nin,
+      dateOfBirth,
+      firstName: user.firstName ?? '',
+      lastName: user.lastName ?? '',
+      userId: user.id,
+    });
+  }
+}

@@ -1,0 +1,16 @@
+$kind: http-request
+description: |-
+  **Sandbox only, for testing.** Puts the signed-in user back to `unverified` and clears their NIN checks for the day, so **Verify NIN** can be tried again.
+
+  **Response** (200): `data: { "status": "unverified", "ninLastDigits": null, "verifiedAt": null }`.
+
+  **Errors:**
+  - 404 on the live server (`DIDIT_MODE=live`).
+url: "{{URL}}/kyc/nin"
+method: DELETE
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Reset NIN (Sandbox).resources/examples
+order: 23000
