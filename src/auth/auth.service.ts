@@ -39,7 +39,10 @@ import * as factory from 'utils/handlerFactory';
 import { SendOtpDto } from './dto/send-otp.dto';
 import { CreatePasswordDto } from './dto/create-password.dto';
 
-import { generateRandomNumber } from 'utils/generate-random-number';
+import {
+  generateRandomNumber,
+  toOtpString,
+} from 'utils/generate-random-number';
 import { UpdateUserDto } from './dto/update-user.dto';
 // import { sendOtpEmail } from 'src/email-templates/send-otp-email';
 import { sendTemplate } from 'utils/sendEmail';
@@ -256,7 +259,7 @@ export class AuthService {
     };
   }
 
-  async verifyOtp(otp: number, email: string) {
+  async verifyOtp(otp: number | string, email: string) {
     //find user with email gotten from req body
     const user = await this.userRepo.findOne({
       where: { email },
@@ -286,7 +289,9 @@ export class AuthService {
     }
 
     //compare OTP
-    if (otp !== otpUser.otp) throw new UnauthorizedException('Invalid OTP!');
+    if (toOtpString(otp) !== toOtpString(otpUser.otp)) {
+      throw new UnauthorizedException('Invalid OTP!');
+    }
 
     //Check if OTP has expired
     if (otpUser.otpExpiration && new Date(Date.now()) > otpUser.otpExpiration) {
@@ -445,7 +450,7 @@ export class AuthService {
       throw new NotFoundException('No user with that email');
     }
 
-    let otp: number;
+    let otp: string;
     let otpExpiration: string;
 
     //Check if OTP has expired
@@ -453,15 +458,16 @@ export class AuthService {
       !user.otp ||
       (user.otpExpiration && new Date(Date.now()) > user.otpExpiration)
     ) {
-      //Generate 4 digit OTP and expiry date
+      // A 6-digit code, e.g. "042137". The column is an integer, so it's
+      // stored as 42137 and padded back wherever it's shown or compared
       otp = generateRandomNumber(6);
       otpExpiration = new Date(Date.now() + 60 * 2 * 60 * 1000).toISOString();
       await this.userRepo.update(
         { email },
-        { otp, otpExpiration, otpAttempts: 0 },
+        { otp: Number(otp), otpExpiration, otpAttempts: 0 },
       );
     } else {
-      otp = user.otp;
+      otp = toOtpString(user.otp);
     }
 
     // New codes last 2 hours (it used to say 10 minutes)
@@ -716,7 +722,7 @@ export class AuthService {
       );
     }
 
-    const otp = String(generateRandomNumber(6)).padStart(6, '0');
+    const otp = generateRandomNumber(6);
     const otpHash = crypto
       .createHash('sha256')
       .update(`${userId}:${countryCode}:${phoneNumber}:${otp}`)
@@ -1052,7 +1058,7 @@ export class AuthService {
       { id: user.id },
       {
         pendingEmail: email,
-        emailChangeOtpHash: hashOtp(user.id, otp),
+        emailChangeOtpHash: hashOtp(user.id, Number(otp)),
         emailChangeOtpExpiration: new Date(
           Date.now() + EMAIL_CHANGE_OTP_MINUTES * 60 * 1000,
         ),

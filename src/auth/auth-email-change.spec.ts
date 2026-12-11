@@ -8,7 +8,8 @@ jest.mock('utils/sendEmail', () =>
   jest.requireActual('src/emails/send-email.mock'),
 );
 jest.mock('utils/generate-random-number', () => ({
-  generateRandomNumber: () => 123456,
+  generateRandomNumber: () => '123456',
+  toOtpString: (c: string | number) => String(c).padStart(6, '0'),
 }));
 
 describe('AuthService email change', () => {
