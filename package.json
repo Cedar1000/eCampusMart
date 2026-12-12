@@ -23,7 +23,7 @@
     "migration:run": "npm run build && typeorm migration:run -d dist/src/database/data-source.js",
     "migration:revert": "typeorm migration:revert -d dist/src/database/data-source.js",
     "push": "sh ./scripts/push.sh",
-    "email:dev": "email dev --dir src/emails --port 3030"
+    "email:dev": "EMAIL_ASSETS_URL=/static email dev --dir src/emails --port 3030"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.989.0",

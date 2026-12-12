@@ -14,6 +14,9 @@ import { Product } from 'src/product/entities/product.entity';
 import { ProductStore } from 'src/product-store/entities/product-store.entity';
 import { REDIS_CLIENT } from 'src/redis/constants/redis.constant';
 import { Order } from './entities/order.entity';
+import { orderCancelledEmail, orderPlacedEmail } from 'src/emails';
+import { appLink } from 'src/emails/theme';
+import { sendTemplate } from 'utils/sendEmail';
 
 export type OrderAction =
   'placed' | 'accepted' | 'declined' | 'cancelled' | 'completed' | 'expired';
@@ -28,7 +31,15 @@ type NotifiedOrder = Pick<
   | 'productId'
   | 'quantity'
 > &
-  Partial<Pick<Order, 'cancelledBy' | 'cancelledByRole'>>;
+  Partial<
+    Pick<
+      Order,
+      | 'cancelledBy'
+      | 'cancelledByRole'
+      | 'deliveryDuration'
+      | 'deliveryDurationUnit'
+    >
+  >;
 
 const PUSH_TITLES: Record<OrderAction, string> = {
   placed: 'New order',
@@ -83,6 +94,10 @@ export class OrderGateway {
 
       await this.addNotification(order, action, actorId);
       await this.push(order, action, actorId);
+
+      if (action === 'placed' || action === 'cancelled') {
+        this.emailBuyer(order, action);
+      }
     } catch (error) {
       this.logger.error(`order-updated for order ${order.id} failed`, error);
     }
@@ -221,6 +236,73 @@ export class OrderGateway {
   }
 
   // "2 × iphone 12" and the buyer's full name, for the order's texts
+  // The buyer's emails about their order, in the background: a failed email
+  // mustn't fail the order. The seller hears from the notification and push
+  private emailBuyer(order: NotifiedOrder, action: 'placed' | 'cancelled') {
+    Promise.resolve()
+      .then(async () => {
+        const [product, buyer] = await Promise.all([
+          this.productRepo.findOne({
+            where: { id: order.productId },
+            relations: { images: true },
+            select: {
+              id: true,
+              name: true,
+              images: { id: true, url: true, isCoverImage: true },
+            },
+          }),
+          this.userRepo.findOne({
+            where: { id: order.buyerId },
+            select: ['id', 'email', 'firstName'],
+          }),
+        ]);
+        if (!buyer?.email) return;
+
+        const images = product?.images ?? [];
+        const cover = images.find((i) => i.isCoverImage) ?? images[0];
+        const details = {
+          firstName: buyer.firstName,
+          product: {
+            name: product?.name ?? 'Your product',
+            image: cover?.url,
+          },
+          quantity: order.quantity,
+          amount: Number(order.amount),
+          orderUrl: appLink(`/orders/${order.id}`),
+          orderCode: order.orderId,
+        };
+
+        if (action === 'cancelled') {
+          await sendTemplate(
+            buyer.email,
+            'Your order was cancelled',
+            orderCancelledEmail({
+              ...details,
+              cancelledBy:
+                order.cancelledByRole === 'buyer' ? 'buyer' : 'seller',
+            }),
+          );
+          return;
+        }
+
+        const { deliveryDuration: n, deliveryDurationUnit: unit } = order;
+        const collectWithin =
+          n && unit ? `${n} ${n === 1 ? unit.replace(/s$/, '') : unit}` : null;
+
+        await sendTemplate(
+          buyer.email,
+          'Your order has been placed',
+          orderPlacedEmail({ ...details, collectWithin }),
+        );
+      })
+      .catch((error) =>
+        this.logger.error(
+          `Order ${action} email for ${order.id} failed`,
+          error,
+        ),
+      );
+  }
+
   private async describe(order: NotifiedOrder) {
     const [product, buyer] = await Promise.all([
       this.productRepo.findOne({

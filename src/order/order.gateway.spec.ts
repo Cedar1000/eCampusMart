@@ -3,13 +3,30 @@ import { Logger } from '@nestjs/common';
 import { Order } from './entities/order.entity';
 import { OrderGateway } from './order.gateway';
 import { NotificationType } from 'src/notification/entities/notification.entity';
+import { DeliveryDurationUnit } from 'src/common/delivery-duration/delivery-duration';
+
+jest.mock('utils/sendEmail', () =>
+  jest.requireActual<object>('src/emails/send-email.mock'),
+);
+import sendEmail from 'utils/sendEmail';
+
+type Sent = { to: string; subject: string; html: string; text: string };
+const sentEmails = () =>
+  (sendEmail as unknown as jest.Mock).mock.calls.map(([e]: [Sent]) => e);
+const flush = () => new Promise((r) => setImmediate(r));
 
 describe('OrderGateway', () => {
   const emit = jest.fn();
   const to = jest.fn(() => ({ emit }));
   const redis = { mget: jest.fn() };
   const products = {
-    findOne: jest.fn(() => ({ name: 'iphone 12' })),
+    findOne: jest.fn(() => ({
+      name: 'iphone 12',
+      images: [
+        { url: 'https://img/side.jpg', isCoverImage: false },
+        { url: 'https://img/cover.jpg', isCoverImage: true },
+      ],
+    })),
     manager: {
       findOne: jest.fn(() => ({ id: 'store-1', name: 'Gadget Hub' })),
     },
@@ -50,6 +67,139 @@ describe('OrderGateway', () => {
     expect(emit).toHaveBeenCalledWith('order-updated', {
       action: 'placed',
       order: { ...order, amount: 75000.5 },
+    });
+  });
+
+  describe('order placed email', () => {
+    beforeEach(() => {
+      redis.mget.mockResolvedValue([null, null]);
+      users.findOne.mockImplementation(() => ({
+        firstName: 'Ada',
+        lastName: 'Obi',
+        email: 'ada@b.com',
+      }));
+    });
+    afterEach(() =>
+      users.findOne.mockImplementation(() => ({
+        firstName: 'Ada',
+        lastName: 'Obi',
+      })),
+    );
+
+    it('emails the buyer when they place an order', async () => {
+      await gateway.notify(
+        {
+          ...order,
+          quantity: 2,
+          deliveryDuration: 3,
+          deliveryDurationUnit: DeliveryDurationUnit.DAYS,
+        },
+        'placed',
+        'buyer-1',
+      );
+      await flush();
+
+      const emails = sentEmails();
+      expect(emails).toHaveLength(1);
+      expect(emails[0].to).toBe('ada@b.com');
+      expect(emails[0].subject).toBe('Your order has been placed');
+      expect(emails[0].text).toContain('Hi Ada');
+      expect(emails[0].text).toContain("we've received your order ORD-2113");
+      // The product, its cover photo, quantity and price
+      expect(emails[0].text).toContain('iphone 12');
+      expect(emails[0].text).toContain('Quantity: 2');
+      expect(emails[0].text).toContain('₦75,000.50');
+      expect(emails[0].html).toContain('src="https://img/cover.jpg"');
+      expect(emails[0].text).toContain('View order');
+      expect(emails[0].text).toContain('you have 3 days to collect');
+      expect(emails[0].text).toContain('Meet in an open place');
+      expect(emails[0].text).toContain('Leave the seller a review');
+      expect(emails[0].text).not.toContain('24 hours');
+    });
+
+    it('links the button to the order in the app when APP_LINK_URL is set', async () => {
+      process.env.APP_LINK_URL = 'https://app.ecampusmart.com/';
+      try {
+        await gateway.notify(order, 'placed', 'buyer-1');
+        await flush();
+      } finally {
+        delete process.env.APP_LINK_URL;
+      }
+
+      expect(sentEmails()[0].html).toContain(
+        'href="https://app.ecampusmart.com/orders/order-1"',
+      );
+    });
+
+    it('says 1 hour, not 1 hours', async () => {
+      await gateway.notify(
+        {
+          ...order,
+          deliveryDuration: 1,
+          deliveryDurationUnit: DeliveryDurationUnit.HOURS,
+        },
+        'placed',
+        'buyer-1',
+      );
+      await flush();
+
+      expect(sentEmails()[0].text).toContain('you have 1 hour to collect');
+    });
+
+    it.each(['accepted', 'declined', 'completed', 'expired'] as const)(
+      "doesn't send it when an order is %s",
+      async (action) => {
+        await gateway.notify(order, action, 'seller-1');
+        await flush();
+
+        expect(sentEmails()).toHaveLength(0);
+      },
+    );
+
+    it.each([
+      ['seller', 'the seller cancelled your order ORD-2113 before handover.'],
+      ['buyer', "you cancelled your order ORD-2113. This confirms it's done."],
+    ] as const)(
+      'emails the buyer when the %s cancels, with the product and price',
+      async (role, sentence) => {
+        await gateway.notify(
+          { ...order, cancelledByRole: role, cancelledBy: `${role}-1` },
+          'cancelled',
+          `${role}-1`,
+        );
+        await flush();
+
+        const emails = sentEmails();
+        expect(emails).toHaveLength(1);
+        expect(emails[0].to).toBe('ada@b.com');
+        expect(emails[0].subject).toBe('Your order was cancelled');
+        expect(emails[0].text).toContain('Order cancelled');
+        expect(emails[0].text).toContain(sentence);
+        expect(emails[0].text).toContain('iphone 12');
+        expect(emails[0].text).toContain('₦75,000.50');
+        expect(emails[0].text).toContain('View order');
+        expect(emails[0].html).toContain('src="https://img/cover.jpg"');
+        expect(emails[0].html).toContain('cid:order-cancelled-hero.jpg');
+      },
+    );
+
+    it("never fails the order when the email can't be sent", async () => {
+      (sendEmail as unknown as jest.Mock).mockImplementationOnce(() => {
+        throw new Error('SMTP down');
+      });
+      const log = jest
+        .spyOn(Logger.prototype, 'error')
+        .mockImplementation(() => undefined);
+
+      await expect(
+        gateway.notify(order, 'placed', 'buyer-1'),
+      ).resolves.toBeUndefined();
+      await flush();
+
+      expect(log).toHaveBeenCalledWith(
+        'Order placed email for order-1 failed',
+        expect.any(Error),
+      );
     });
   });
 

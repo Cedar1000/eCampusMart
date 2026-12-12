@@ -4,6 +4,11 @@ import { AuthService } from './auth.service';
 import { ClerkProfile } from './clerk.service';
 import { User } from './entities/user.entity';
 
+jest.mock('utils/sendEmail', () =>
+  jest.requireActual<object>('src/emails/send-email.mock'),
+);
+import sendEmail from 'utils/sendEmail';
+
 jest.mock('utils/signToken', () => ({
   signToken: (id: string) => ({ token: `token-${id}`, refreshToken: 'r' }),
 }));
@@ -18,6 +23,7 @@ describe('AuthService Clerk sign-in', () => {
     Object.entries(where).every(([key, value]) => row[key] === value);
 
   beforeEach(() => {
+    (sendEmail as unknown as jest.Mock).mockClear();
     users = [];
     wallets = [];
     profile = {
@@ -109,6 +115,24 @@ describe('AuthService Clerk sign-in', () => {
     expect(result.user.wallet).toEqual(
       expect.objectContaining({ userId: 'id-1', balance: 0 }),
     );
+  });
+
+  it('welcomes a new account once, not on later sign-ins', async () => {
+    await service.clerkSignIn('t');
+    await service.clerkSignIn('t');
+    await new Promise((r) => setImmediate(r));
+
+    const sent = (sendEmail as unknown as jest.Mock).mock.calls.map(
+      ([email]: [{ to: string; subject: string; text: string }]) => email,
+    );
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toEqual(
+      expect.objectContaining({
+        to: 'ada@b.com',
+        subject: 'Welcome to EcampusMart',
+      }),
+    );
+    expect(sent[0].text).toContain('Hi Ada');
   });
 
   it('signs the same Clerk user back in without creating another account', async () => {

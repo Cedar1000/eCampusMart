@@ -13,6 +13,10 @@ import {
 } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
 import { asString, PaystackEventData } from './webhook.utils';
+import { User } from 'src/auth/entities/user.entity';
+import { walletFundedEmail } from 'src/emails';
+import { paymentMethodLabel } from 'src/emails/format';
+import { sendTemplate } from 'utils/sendEmail';
 
 // A failed top-up can still be paid later on the same reference (e.g. after it expired)
 const UNPAID_STATUSES = [TransactionStatus.PENDING, TransactionStatus.FAILED];
@@ -154,8 +158,8 @@ export class WalletWebhookService {
       // Someone else settled it between the read and the update
       if (!marked.affected) return null;
 
-      const userId = await this.creditWallet(manager, transaction);
-      return { userId, amount: Number(transaction.amount) };
+      const { userId, balance } = await this.creditWallet(manager, transaction);
+      return { userId, balance, amount: Number(transaction.amount) };
     });
 
     // After the commit, and only by the call that credited it, so it's sent once
@@ -175,10 +179,53 @@ export class WalletWebhookService {
         body: `₦${naira.toLocaleString('en-NG')} was added to your wallet`,
         data: { type: 'wallet-funded', reference, amount: naira },
       });
+
+      this.sendFundedEmail({ ...credited, reference, data });
     }
   }
 
-  // Returns the wallet owner's id
+  // The receipt, in the background: a failed email mustn't fail the webhook,
+  // which Paystack would then retry
+  private sendFundedEmail({
+    userId,
+    amount,
+    balance,
+    reference,
+    data,
+  }: {
+    userId: string;
+    amount: number;
+    balance: number;
+    reference: string;
+    data: PaystackEventData;
+  }) {
+    Promise.resolve()
+      .then(async () => {
+        const user = await this.dataSource.getRepository(User).findOne({
+          where: { id: userId },
+          select: ['id', 'email', 'firstName'],
+        });
+        if (!user?.email) return;
+
+        const paidAt = new Date(asString(data.paid_at) || Date.now());
+
+        await sendTemplate(
+          user.email,
+          'Your wallet has been funded',
+          walletFundedEmail({
+            firstName: user.firstName,
+            amount,
+            balance,
+            reference,
+            method: paymentMethodLabel(asString(data.channel)),
+            paidAt: Number.isNaN(paidAt.getTime()) ? new Date() : paidAt,
+          }),
+        );
+      })
+      .catch((error) => console.error('Wallet funded email failed', error));
+  }
+
+  // Returns the wallet owner's id and the new balance (kobo)
   private async creditWallet(manager: EntityManager, transaction: Transaction) {
     const amount = Number(transaction.amount);
 
@@ -203,7 +250,7 @@ export class WalletWebhookService {
       afterBalance,
     });
 
-    return wallet.userId;
+    return { userId: wallet.userId, balance: afterBalance };
   }
 
   // Paystack amounts are in kobo, like ours

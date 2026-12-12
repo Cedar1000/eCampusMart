@@ -7,6 +7,17 @@ import {
 } from 'src/transaction/entities/transaction.entity';
 import { WalletWebhookService } from './wallet-webhook.service';
 
+jest.mock('utils/sendEmail', () =>
+  jest.requireActual<object>('src/emails/send-email.mock'),
+);
+import sendEmail from 'utils/sendEmail';
+
+const sentEmails = () =>
+  (sendEmail as unknown as jest.Mock).mock.calls.map(
+    ([email]: [{ to: string; subject: string; text: string }]) => email,
+  );
+const flush = () => new Promise((r) => setImmediate(r));
+
 // Mimics Postgres: the conditional UPDATE only changes a row that is still unpaid
 const createDatabase = () => {
   const row = {
@@ -70,6 +81,9 @@ const createDatabase = () => {
   const dataSource = {
     transaction: (run: (m: typeof manager) => unknown) => run(manager),
     createQueryBuilder: manager.createQueryBuilder,
+    getRepository: () => ({
+      findOne: () => ({ id: 'user-1', email: 'ada@b.com', firstName: 'Ada' }),
+    }),
   } as unknown as DataSource;
 
   const push = { send: jest.fn() };
@@ -93,6 +107,51 @@ const paid = { reference: 'ref-1', amount: 1000000, currency: 'NGN' };
 describe('WalletWebhookService', () => {
   beforeEach(() => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    (sendEmail as unknown as jest.Mock).mockClear();
+  });
+
+  it('emails the owner a receipt once, with the amount, balance and method', async () => {
+    const { service } = createDatabase();
+    const data = {
+      ...paid,
+      channel: 'bank_transfer',
+      paid_at: '2026-10-13T15:08:00.000Z',
+    };
+
+    await service.handle('charge.success', data);
+    await service.handle('charge.success', data);
+    await flush();
+
+    expect(sentEmails()).toHaveLength(1);
+    const [email] = sentEmails();
+    expect(email).toEqual(
+      expect.objectContaining({
+        to: 'ada@b.com',
+        subject: 'Your wallet has been funded',
+      }),
+    );
+    expect(email.text).toContain('Hi Ada');
+    expect(email.text).toContain('₦10,000.00'); // the new balance
+    expect(email.text).toContain('+₦10,000');
+    expect(email.text).toContain('Bank transfer');
+    expect(email.text).toContain('ref-1');
+    expect(email.text).toContain('Oct 13, 2026 · 4:08 PM');
+  });
+
+  it('credits the wallet even when the receipt email fails', async () => {
+    const { wallet, service } = createDatabase();
+    (sendEmail as unknown as jest.Mock).mockImplementationOnce(() => {
+      throw new Error('SMTP down');
+    });
+
+    await service.handle('charge.success', paid);
+    await flush();
+
+    expect(wallet.balance).toBe(1000000);
+    expect(console.error).toHaveBeenCalledWith(
+      'Wallet funded email failed',
+      expect.any(Error),
+    );
   });
 
   it('credits the wallet and records the real balances', async () => {

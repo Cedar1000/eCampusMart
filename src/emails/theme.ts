@@ -25,4 +25,18 @@ export const brand = {
   name: 'EcampusMart',
   site: 'https://ecampus-mart-landing-page.vercel.app',
   footerLinks: ['Explore', 'Orders', 'Sell', 'Chats', 'Wallet'],
+  support: 'support@ecampusmart.com',
+  // The welcome email's footer. The site has no such pages yet: point these
+  // at the real ones when they exist
+  privacyUrl: 'https://ecampus-mart-landing-page.vercel.app',
+  termsUrl: 'https://ecampus-mart-landing-page.vercel.app',
 } as const;
+
+// Buttons that open a screen in the app go to APP_LINK_URL + a path, e.g.
+// https://app.ecampusmart.com/orders/<id>. Until the app has such a link,
+// they open the site
+export const appLink = (path: string) => {
+  const base = process.env.APP_LINK_URL?.replace(/\/$/, '');
+
+  return base ? `${base}${path}` : brand.site;
+};

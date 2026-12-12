@@ -50,6 +50,7 @@ import {
   emailChangeCodeEmail,
   emailChangedEmail,
   verificationCodeEmail,
+  welcomeEmail,
 } from 'src/emails';
 import { WalletService } from 'src/wallet/wallet.service';
 import { ProductStoreService } from 'src/product-store/product-store.service';
@@ -263,7 +264,7 @@ export class AuthService {
     //find user with email gotten from req body
     const user = await this.userRepo.findOne({
       where: { email },
-      select: ['email', 'id'],
+      select: ['email', 'id', 'firstName'],
     });
 
     // Throw error if user not found
@@ -308,6 +309,13 @@ export class AuthService {
       Date.now() + 10 * 60 * 1000,
     ).toISOString();
 
+    // Only the first verification (sign-up) counts: password resets also
+    // come through here, for accounts that are verified already
+    const firstVerification = await this.userRepo.update(
+      { id: user.id, emailVerified: false },
+      { emailVerified: true },
+    );
+
     await this.userRepo.update(
       { email },
       {
@@ -318,6 +326,10 @@ export class AuthService {
         otpAttempts: 0,
       },
     );
+
+    if (firstVerification?.affected) {
+      this.sendWelcome(user.email, user.firstName);
+    }
 
     const { token: accessToken, refreshToken } = await this.signTokensFor(
       user.id,
@@ -406,6 +418,9 @@ export class AuthService {
 
     const { user, isNewUser } = result;
 
+    // Google and Apple accounts start verified, so they're welcomed here
+    if (isNewUser) this.sendWelcome(user.email, user.firstName);
+
     if (!user.isActive) {
       throw new UnauthorizedException('Your account is not active!');
     }
@@ -428,6 +443,15 @@ export class AuthService {
   // Clerk user deleted: the account stays, but can no longer be reached through it
   async unlinkClerkUser(clerkId: string) {
     await this.userRepo.update({ clerkId }, { clerkId: null });
+  }
+
+  // In the background: a failed welcome email mustn't fail the sign-up
+  private sendWelcome(email: string, firstName?: string | null) {
+    Promise.resolve()
+      .then(() =>
+        sendTemplate(email, 'Welcome to EcampusMart', welcomeEmail(firstName)),
+      )
+      .catch((error) => console.error('Welcome email failed', error));
   }
 
   async getMe(user: User) {

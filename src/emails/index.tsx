@@ -1,5 +1,26 @@
 import { CodeEmail } from './CodeEmail';
 import { NoticeEmail } from './NoticeEmail';
+import { WelcomeEmail } from './WelcomeEmail';
+import {
+  OrderCancelledEmail,
+  type OrderCancelledEmailProps,
+} from './OrderCancelledEmail';
+import {
+  OrderPlacedEmail,
+  type OrderPlacedEmailProps,
+} from './OrderPlacedEmail';
+import {
+  RenewalIssueEmail,
+  type RenewalIssueEmailProps,
+} from './RenewalIssueEmail';
+import {
+  SubscriptionSuccessEmail,
+  type SubscriptionSuccessEmailProps,
+} from './SubscriptionSuccessEmail';
+import {
+  WalletFundedEmail,
+  type WalletFundedEmailProps,
+} from './WalletFundedEmail';
 
 // One builder per email the backend sends, so services (plain .ts files) can
 // send a template with sendTemplate(to, subject, builder(...))
@@ -14,10 +35,10 @@ export const verificationCodeEmail = (
 ) => (
   <CodeEmail
     firstName={firstName}
-    eyebrow="Verify it's you"
-    heading="Your verification code"
-    intro="Enter this code in the EcampusMart app to continue."
+    heading="Verify your email"
+    intro="use the one-time code below to verify your email address and secure your EcampusMart account."
     code={String(code)}
+    action="complete your verification"
     expiresIn={expiresIn}
   />
 );
@@ -29,24 +50,54 @@ export const emailChangeCodeEmail = (
 ) => (
   <CodeEmail
     firstName={firstName}
-    eyebrow="Change of email"
     heading="Confirm your new email"
-    intro="Enter this code in the EcampusMart app to make this your account's email address."
+    intro="use the one-time code below to make this the email address on your EcampusMart account."
     code={String(code)}
+    action="finish changing your email"
     expiresIn={`${minutes} minutes`}
-    notYou="If you didn't ask to change your email, ignore this email. Your account keeps its current address."
+    notYou="For your security, do not share this code with anyone. If you didn't ask to change your email, ignore this email. Your account keeps its current address."
   />
+);
+
+// Once, when an account's email is first verified
+export const welcomeEmail = (firstName: Name) => (
+  <WelcomeEmail firstName={firstName} />
+);
+
+// The receipt for a successful wallet top-up
+export const walletFundedEmail = (props: WalletFundedEmailProps) => (
+  <WalletFundedEmail {...props} />
+);
+
+// A paid subscription or a renewal
+export const subscriptionSuccessEmail = (
+  props: SubscriptionSuccessEmailProps,
+) => <SubscriptionSuccessEmail {...props} />;
+
+// A renewal charge that failed
+export const renewalIssueEmail = (props: RenewalIssueEmailProps) => (
+  <RenewalIssueEmail {...props} />
+);
+
+// The buyer's confirmation of a new order
+export const orderPlacedEmail = (props: OrderPlacedEmailProps) => (
+  <OrderPlacedEmail {...props} />
+);
+
+// Tells the buyer an order was cancelled, by them or the seller
+export const orderCancelledEmail = (props: OrderCancelledEmailProps) => (
+  <OrderCancelledEmail {...props} />
 );
 
 export const pinResetCodeEmail = (firstName: Name, code: string) => (
   <CodeEmail
     firstName={firstName}
-    eyebrow="Wallet security"
     heading="Reset your transaction PIN"
-    intro="Enter this code in the EcampusMart app to set a new transaction PIN."
+    intro="use the one-time code below to set a new transaction PIN for your EcampusMart wallet."
     code={code}
+    action="set your new PIN"
     expiresIn="10 minutes"
-    notYou="If you didn't ask to reset your PIN, ignore this email and consider changing your password. Your current PIN still works."
+    notYou="For your security, do not share this code with anyone. If you didn't ask to reset your PIN, ignore this email and consider changing your password. Your current PIN still works."
   />
 );
 

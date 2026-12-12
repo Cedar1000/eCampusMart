@@ -18,7 +18,13 @@ import {
   Repository,
 } from 'typeorm';
 import { sendTemplate } from 'utils/sendEmail';
-import { storeNoticeEmail } from 'src/emails';
+import {
+  renewalIssueEmail,
+  storeNoticeEmail,
+  subscriptionSuccessEmail,
+} from 'src/emails';
+import { nairaShort } from 'src/emails/format';
+import { Campus } from 'src/campus/entities/campus.entity';
 import {
   createPaystackSubscription,
   disablePaystackSubscription,
@@ -32,7 +38,10 @@ import {
 import { PushService } from 'src/notification/push.service';
 import { NotificationService } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
-import { getSubscriptionEmail } from './subscription-webhook.emails';
+import {
+  formatDate,
+  getSubscriptionEmail,
+} from './subscription-webhook.emails';
 import { asRecord, asString, PaystackEventData } from './webhook.utils';
 
 const REFUND_STATUSES = [
@@ -175,19 +184,70 @@ export class SubscriptionWebhookService {
         data,
       });
 
+      const kind = this.designedEmailKind(event, subscription);
+      const success = kind === 'new' || kind === 'renewal' ? kind : null;
+      const campus =
+        success && store?.campusId
+          ? await this.dataSource.manager.findOne(Campus, {
+              where: { id: store.campusId },
+            })
+          : null;
+
       await sendTemplate(
         user.email,
         email.subject,
-        storeNoticeEmail({
-          firstName: user.firstName,
-          eyebrow: 'Subscription',
-          heading: email.subject,
-          message: email.message,
-        }),
+        success
+          ? subscriptionSuccessEmail({
+              firstName: user.firstName,
+              renewal: success === 'renewal',
+              plan: plan?.type === PlanType.YEARLY ? 'yearly' : 'monthly',
+              amount: Number(subscription.amount),
+              activeUntil: subscription.expiresAt
+                ? formatDate(subscription.expiresAt)
+                : undefined,
+              store: {
+                name: store?.name || 'Your store',
+                logo: store?.logo,
+                campus: campus?.name,
+                description: store?.description,
+              },
+            })
+          : kind === 'renewal-failed'
+            ? renewalIssueEmail({
+                firstName: user.firstName,
+                storeName: store?.name || 'store',
+                amount: nairaShort(Number(subscription.amount)),
+              })
+            : storeNoticeEmail({
+                firstName: user.firstName,
+                eyebrow: 'Subscription',
+                heading: email.subject,
+                message: email.message,
+              }),
       );
     } catch (error) {
       console.error('Subscription notice failed', event, error);
     }
+  }
+
+  // A paid subscription, a renewal and a failed renewal get the designed
+  // emails; every other event (free month, a failed first payment,
+  // cancellations) keeps the plain notice
+  private designedEmailKind(
+    event: string,
+    subscription: Subscription,
+  ): 'new' | 'renewal' | 'renewal-failed' | null {
+    if (event === 'charge.success' && !subscription.isTrial) return 'new';
+
+    if (event === 'invoice.update' || event === 'invoice.payment_failed') {
+      return subscription.status === SubscriptionStatus.ACTIVE
+        ? event === 'invoice.update'
+          ? 'renewal'
+          : null
+        : 'renewal-failed';
+    }
+
+    return null;
   }
 
   private getReference(data: PaystackEventData) {
