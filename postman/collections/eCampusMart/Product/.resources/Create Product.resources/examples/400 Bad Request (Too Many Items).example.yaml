@@ -1,0 +1,63 @@
+$kind: http-example
+request:
+  url: "{{URL}}/products"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "name": "Aldo Men Shoes",
+          "description": "test desc",
+          "categoryId": "29385f1f-d11b-462d-80bb-80f32ba72884",
+          "price": 65000,
+          "quantity": 3,
+          "condition": "brand-new",
+          "deliveryDuration": 24,
+          "deliveryDurationUnit": "hours",
+          "images": [
+              {
+                  "key": "ECampusMart/p1",
+                  "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/p1.jpg"
+              },
+              {
+                  "key": "ECampusMart/p2",
+                  "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/p2.jpg"
+              },
+              {
+                  "key": "ECampusMart/p3",
+                  "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/p3.jpg"
+              },
+              {
+                  "key": "ECampusMart/p4",
+                  "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/p4.jpg"
+              },
+              {
+                  "key": "ECampusMart/p5",
+                  "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/p5.jpg"
+              },
+              {
+                  "key": "ECampusMart/p6",
+                  "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/p6.jpg"
+              },
+              {
+                  "key": "ECampusMart/p7",
+                  "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/p7.jpg"
+              }
+          ]
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    content-type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": [
+          "A listing can have at most 6 photos and videos."
+        ],
+        "error": "Bad Request",
+        "statusCode": 400
+      }
+order: 7300

@@ -7,7 +7,9 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Validate,
 } from 'class-validator';
+import { ValidListingMedia } from 'src/common/listing-media/listing-media';
 import { HousingImage } from '../entities/housing-image.entity';
 import { HouseType } from '../enums/house-type.enum';
 import { PricePeriod } from '../enums/price-period.enum';
@@ -60,5 +62,7 @@ export class CreateHousingDto {
 
   @IsNotEmpty()
   @IsArray()
+  // Photos and videos; see src/common/listing-media
+  @Validate(ValidListingMedia)
   images: HousingImage[];
 }

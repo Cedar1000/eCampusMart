@@ -34,6 +34,7 @@ import {
 import { NotificationType } from 'src/notification/entities/notification.entity';
 import { PRODUCT_FEE_PER_UNIT } from 'src/fees/fees.constants';
 import { ProductStatus } from './enums/product-status.enum';
+import { toMediaColumns } from 'src/common/listing-media/listing-media';
 
 // What a seller sees of their own products: on sale, and sold out (so they can
 // restock them). Products of deleted accounts and older statuses stay hidden
@@ -134,7 +135,7 @@ export class ProductService {
         }),
       );
 
-      if (images) product.images = images;
+      if (images) product.images = this.buildProductImages(images, product.id);
 
       return {
         status: 'success',
@@ -276,15 +277,12 @@ export class ProductService {
     if (images?.length) {
       const previous = await this.productImageRepo.find({
         where: { productId: id },
-        select: ['key'],
+        select: ['key', 'type'],
       });
 
       await this.productImageRepo.delete({ productId: id });
       await this.createProductImage(images, id);
-      await this.listingCleanupService.deleteReplacedImages(
-        previous.map(({ key }) => key),
-        images,
-      );
+      await this.listingCleanupService.deleteReplacedImages(previous, images);
     }
 
     return data;
@@ -308,14 +306,10 @@ export class ProductService {
 
   private buildProductImages(images: ProductImage[], productId: string) {
     return images.map((image, index: number) => {
-      const productImage = new ProductImage();
-      productImage.productId = productId;
-      productImage.url = image.url;
-      productImage.key = image.key;
-
-      productImage.isCoverImage = index === 0 ? true : false;
-
-      return productImage;
+      return Object.assign(new ProductImage(), {
+        productId,
+        ...toMediaColumns(image, index),
+      });
     });
   }
 

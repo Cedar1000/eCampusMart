@@ -11,6 +11,7 @@ import { mapDiditResponse } from './didit.client';
 import { isValidKycDob } from './dto/verify-nin.dto';
 import { decryptNin, encryptNin, hashNin } from './nin-crypto';
 import { KycService } from './kyc.service';
+import { KycVerifiedGuard } from './kyc-verified.guard';
 import { toKycSummary } from './kyc.constants';
 
 process.env.KYC_ENCRYPTION_KEY = 'test-key-that-is-at-least-32-characters-long';
@@ -263,6 +264,56 @@ describe('KycService.verifyNin', () => {
     expect(didit.checkNin).not.toHaveBeenCalled();
   });
 
+  describe('without KYC_ENCRYPTION_KEY on the server', () => {
+    const key = process.env.KYC_ENCRYPTION_KEY;
+    afterEach(() => {
+      process.env.KYC_ENCRYPTION_KEY = key;
+    });
+
+    it.each([undefined, 'too-short'])(
+      '503s (not 500) without counting a check, key %s',
+      async (value) => {
+        if (value === undefined) delete process.env.KYC_ENCRYPTION_KEY;
+        else process.env.KYC_ENCRYPTION_KEY = value;
+        const { service, txRepo, didit } = makeService({ mode: 'sandbox' });
+
+        await expect(
+          service.verifyNin('u1', { ...dto, nin: '00000000001' }),
+        ).rejects.toBeInstanceOf(ServiceUnavailableException);
+        expect(txRepo.save).not.toHaveBeenCalled();
+        expect(didit.checkNin).not.toHaveBeenCalled();
+      },
+    );
+  });
+
+  it('gives the check back when saving the answer fails (a 500)', async () => {
+    const { service, users, checks } = makeService();
+    users.update.mockRejectedValue(new Error('connection lost'));
+
+    await expect(service.verifyNin('u1', dto)).rejects.toThrow(
+      'connection lost',
+    );
+    expect(checks.delete).toHaveBeenCalledWith({ id: 'c1' });
+  });
+
+  it('gives the check back when Didit throws', async () => {
+    const { service, didit, checks } = makeService();
+    didit.checkNin.mockRejectedValue(new Error('boom'));
+
+    await expect(service.verifyNin('u1', dto)).rejects.toThrow('boom');
+    expect(checks.delete).toHaveBeenCalledWith({ id: 'c1' });
+  });
+
+  it('counts the check when NIMC answered but the NIN was taken meanwhile', async () => {
+    const { service, users, checks } = makeService();
+    users.update.mockRejectedValue({ code: '23505' });
+
+    await expect(service.verifyNin('u1', dto)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect(checks.delete).not.toHaveBeenCalled();
+  });
+
   it('sends the test NINs to Didit in live mode', async () => {
     const { service, didit } = makeService({ mode: 'live' });
     await service.verifyNin('u1', { ...dto, nin: '00000000001' });
@@ -371,5 +422,46 @@ describe('KycService webhook', () => {
     });
     expect(users.update).not.toHaveBeenCalled();
     expect(notifications.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('KycVerifiedGuard', () => {
+  const contextFor = (userId?: string) =>
+    ({
+      switchToHttp: () => ({
+        getRequest: () => ({
+          res: { locals: { user: userId ? { id: userId } : undefined } },
+        }),
+      }),
+    }) as never;
+
+  const guardWith = (required: string | undefined, verified: boolean) =>
+    new KycVerifiedGuard(
+      { isVerified: jest.fn().mockResolvedValue(verified) } as never,
+      {
+        get: (k: string) =>
+          k === 'KYC_WITHDRAWALS_REQUIRE_NIN' ? required : undefined,
+      } as never,
+    );
+
+  it.each([undefined, 'false', ''])(
+    'lets unverified users withdraw while the switch is off (%s)',
+    async (required) => {
+      await expect(
+        guardWith(required, false).canActivate(contextFor('u1')),
+      ).resolves.toBe(true);
+    },
+  );
+
+  it('403s unverified users once KYC_WITHDRAWALS_REQUIRE_NIN=true', async () => {
+    await expect(
+      guardWith('true', false).canActivate(contextFor('u1')),
+    ).rejects.toThrow('Verify your identity with your NIN');
+  });
+
+  it('lets verified users through when the switch is on', async () => {
+    await expect(
+      guardWith('true', true).canActivate(contextFor('u1')),
+    ).resolves.toBe(true);
   });
 });

@@ -1,4 +1,10 @@
 $kind: http-request
+description: |-
+  Signs a direct upload to Cloudinary. The signature lasts an hour.
+
+  **Body:** `{ "purpose": "listing" }` (the default) for listing photos and videos, or `{ "purpose": "chat" }` for chat attachments.
+
+  The same signature works for photos and videos: post the file to Cloudinary's `image/upload` for a photo or `video/upload` for a video, with `timestamp`, `folder` and `signature` from the response, and `apiKey` sent as `api_key`. Listing videos must be at most 60 seconds; send their `duration` and `thumbnail` with the listing (see Create Product).
 url: "{{URL}}/uploads/signature"
 method: POST
 body:

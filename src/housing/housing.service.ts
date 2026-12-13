@@ -27,6 +27,7 @@ import {
 } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
 import { HOUSING_LISTING_FEE } from 'src/fees/fees.constants';
+import { toMediaColumns } from 'src/common/listing-media/listing-media';
 
 @Injectable()
 export class HousingService {
@@ -99,7 +100,7 @@ export class HousingService {
         }),
       );
 
-      if (images) housing.images = images;
+      if (images) housing.images = this.buildHousingImages(images, housing.id);
 
       return {
         status: 'success',
@@ -142,20 +143,17 @@ export class HousingService {
     if (images?.length) {
       const previous = await this.housingImageRepo.find({
         where: { housingId: id },
-        select: ['key'],
+        select: ['key', 'type'],
       });
 
       await this.housingImageRepo.delete({ housingId: id });
       await this.createHousingImages(images, id);
-      await this.listingCleanupService.deleteReplacedImages(
-        previous.map(({ key }) => key),
-        images,
-      );
+      await this.listingCleanupService.deleteReplacedImages(previous, images);
     }
 
     const housing = data.data as Housing;
 
-    if (images) housing.images = images;
+    if (images) housing.images = this.buildHousingImages(images, id);
 
     return { ...data, data: housing };
   }
@@ -189,14 +187,10 @@ export class HousingService {
 
   private buildHousingImages(images: HousingImage[], housingId: string) {
     return images.map((image, index) => {
-      const housingImage = new HousingImage();
-      housingImage.housingId = housingId;
-      housingImage.url = image.url;
-      housingImage.key = image.key;
-
-      housingImage.isCoverImage = index === 0 ? true : false;
-
-      return housingImage;
+      return Object.assign(new HousingImage(), {
+        housingId,
+        ...toMediaColumns(image, index),
+      });
     });
   }
 

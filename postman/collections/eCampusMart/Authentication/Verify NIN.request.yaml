@@ -1,6 +1,6 @@
 $kind: http-request
 description: |-
-  Checks the signed-in user's NIN with NIMC (through Didit), using the first and last name on their profile and the date of birth sent here. Users need `verified` before they can add a bank account or withdraw.
+  Checks the signed-in user's NIN with NIMC (through Didit), using the first and last name on their profile and the date of birth sent here. Once the server sets `KYC_WITHDRAWALS_REQUIRE_NIN=true`, users need `verified` before they can add a bank account or withdraw (403 "Verify your identity with your NIN before withdrawing." otherwise). Until then that check is off.
 
   **Body:**
   - `nin`: 11 digits.
@@ -18,7 +18,9 @@ description: |-
   - 409: already verified, a check is in review, or a check is still running.
   - 409: "This NIN is already verified on another account."
   - 429: more than 3 checks in 24 hours.
-  - 503: "Couldn't reach NIMC. Try again in a few minutes." This doesn't use up one of the 3 tries.
+  - 503: "Couldn't reach NIMC. Try again in a few minutes." This doesn't use up one of the 3 tries. Also returned when the server is missing its NIN encryption key (`KYC_ENCRYPTION_KEY`).
+
+  Only an answer from NIMC uses one of the 3 daily tries. A 503 or a server error (500) gives the try back.
 
   NIMC can be slow: allow up to 70 s for the response.
 

@@ -3,6 +3,19 @@ description: |-
   Updates your product. To change the delivery duration of a product outside a store, send deliveryDuration and deliveryDurationUnit together. deliveryDurationUnit is "hours" or "days". In hours, deliveryDuration must be 24, 48 or 72. In days, it can be any whole number from 1 to 14. For a product already in a store, both are ignored if valid and it keeps its delivery duration. Invalid or incomplete values still return 400. Moving a product into a store with storeId gives it that store's category and delivery duration; 400 if the store has no delivery duration.
 
   quantity can't be changed here: sending it returns 400. Add stock with Restock Product, which charges the per-unit fee.
+
+  **Photos and videos (`images`):** up to 6 items in all, photos and videos together. The first item is the cover and must be a photo.
+  - A photo is `{ "key", "url" }`. `"type": "image"` is optional: a missing `type` means a photo, so photo-only requests work as before.
+  - A video adds `"type": "video"`, `"duration"` (whole seconds, at most 60) and `"thumbnail"` (its poster frame URL). Upload it to Cloudinary's `video/upload` with the signature from `POST /uploads/signature`.
+  - Responses return `type`, `duration` and `thumbnail` on every item. `duration` and `thumbnail` are `null` for photos.
+  - On edit, sending `images` replaces the whole list. Photos and videos left out are deleted from Cloudinary.
+
+  400s for `images` (in `message`):
+  - "The cover must be a photo."
+  - "Videos can be at most 1 minute."
+  - "Each video needs its duration and thumbnail."
+  - "A listing can have at most 6 photos and videos."
+  - "Each item's type must be image or video."
 url: "{{URL}}/products/a8f0cd8f-dbc1-42ea-b321-16d770683198"
 method: PATCH
 body:

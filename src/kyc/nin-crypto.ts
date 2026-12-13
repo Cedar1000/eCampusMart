@@ -8,14 +8,15 @@ import {
 
 // The NIN is kept encrypted with AES-256-GCM, and found by an HMAC of it, both
 // keyed by KYC_ENCRYPTION_KEY. Changing that key makes stored NINs unreadable
-const secret = () => {
-  const key = process.env.KYC_ENCRYPTION_KEY;
+export const ninKeyIsSet = () =>
+  (process.env.KYC_ENCRYPTION_KEY ?? '').length >= 32;
 
-  if (!key || key.length < 32) {
+const secret = () => {
+  if (!ninKeyIsSet()) {
     throw new Error('KYC_ENCRYPTION_KEY must be set (at least 32 characters)');
   }
 
-  return key;
+  return process.env.KYC_ENCRYPTION_KEY as string;
 };
 
 const derive = (purpose: string) =>

@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -29,7 +30,7 @@ import {
   toKycSummary,
 } from './kyc.constants';
 import { VerifyNinDto } from './dto/verify-nin.dto';
-import { encryptNin, hashNin } from './nin-crypto';
+import { encryptNin, hashNin, ninKeyIsSet } from './nin-crypto';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const WEBHOOK_MAX_AGE_S = 300;
@@ -55,7 +56,7 @@ export interface DiditWebhookPayload {
 }
 
 @Injectable()
-export class KycService {
+export class KycService implements OnModuleInit {
   private readonly logger = new Logger(KycService.name);
 
   constructor(
@@ -68,6 +69,15 @@ export class KycService {
     private readonly notificationService: NotificationService,
     private readonly pushService: PushService,
   ) {}
+
+  // Without the key every NIN check fails, so say so when the server starts
+  onModuleInit() {
+    if (!ninKeyIsSet()) {
+      this.logger.error(
+        'KYC_ENCRYPTION_KEY is not set (at least 32 characters): NIN checks will answer 503',
+      );
+    }
+  }
 
   get isSandbox() {
     return this.config.get<string>('DIDIT_MODE') === 'sandbox';
@@ -102,6 +112,12 @@ export class KycService {
       throw new ConflictException(KYC_MESSAGES.inReview);
     }
 
+    // A server set up without the key can't store or look up a NIN
+    if (!ninKeyIsSet()) {
+      this.logger.error('NIN check refused: KYC_ENCRYPTION_KEY is not set');
+      throw new ServiceUnavailableException(KYC_MESSAGES.unavailable);
+    }
+
     const ninHash = hashNin(nin);
 
     const taken = await this.userRepo.exists({
@@ -112,27 +128,45 @@ export class KycService {
 
     const check = await this.startCheck(userId);
 
-    let outcome: DiditOutcome;
     try {
-      outcome = await this.runCheck(nin, dateOfBirth, user);
+      return await this.finishCheck(check.id, user, nin, dateOfBirth, ninHash);
     } catch (error) {
-      await this.checkRepo.delete({ id: check.id });
+      // Only an answer from NIMC uses one of the user's 3 checks. Our own
+      // failures (a 500) and NIMC being unreachable give it back; a NIN taken
+      // by another account was still answered, so it counts
+      if (!(error instanceof ConflictException)) {
+        try {
+          await this.checkRepo.delete({ id: check.id });
+        } catch (deleteError) {
+          this.logger.error(
+            `Couldn't give back KYC check ${check.id}`,
+            deleteError,
+          );
+        }
+      }
       throw error;
+    }
+  }
+
+  private async finishCheck(
+    checkId: string,
+    user: Pick<User, 'id' | 'firstName' | 'lastName'>,
+    nin: string,
+    dateOfBirth: string,
+    ninHash: string,
+  ) {
+    const outcome = await this.runCheck(nin, dateOfBirth, user);
+
+    if (outcome.kind === 'rejected-input') {
+      throw new BadRequestException(KYC_MESSAGES.rejectedInput);
     }
 
     if (outcome.kind !== 'result') {
-      // Never reached a NIMC answer: not one of the user's 3 checks
-      await this.checkRepo.delete({ id: check.id });
-
-      if (outcome.kind === 'rejected-input') {
-        throw new BadRequestException(KYC_MESSAGES.rejectedInput);
-      }
-
       throw new ServiceUnavailableException(KYC_MESSAGES.unavailable);
     }
 
     await this.checkRepo.update(
-      { id: check.id },
+      { id: checkId },
       { status: outcome.status, requestId: outcome.requestId },
     );
 
@@ -140,7 +174,7 @@ export class KycService {
 
     try {
       await this.userRepo.update(
-        { id: userId },
+        { id: user.id },
         {
           kycStatus: outcome.status,
           ninEncrypted: encryptNin(nin),

@@ -1,6 +1,19 @@
 $kind: http-request
 description: |-
   Creates a product. Without a storeId, deliveryDuration and deliveryDurationUnit are both required. deliveryDurationUnit is "hours" or "days". In hours, deliveryDuration must be 24, 48 or 72. In days, it can be any whole number from 1 to 14. With a storeId, the store must be yours and have a category and a delivery duration. The product then takes the store's category and delivery duration, replacing any you send, and isStoreProduct is set to true.
+
+  **Photos and videos (`images`):** up to 6 items in all, photos and videos together. The first item is the cover and must be a photo.
+  - A photo is `{ "key", "url" }`. `"type": "image"` is optional: a missing `type` means a photo, so photo-only requests work as before.
+  - A video adds `"type": "video"`, `"duration"` (whole seconds, at most 60) and `"thumbnail"` (its poster frame URL). Upload it to Cloudinary's `video/upload` with the signature from `POST /uploads/signature`.
+  - Responses return `type`, `duration` and `thumbnail` on every item. `duration` and `thumbnail` are `null` for photos.
+  - On edit, sending `images` replaces the whole list. Photos and videos left out are deleted from Cloudinary.
+
+  400s for `images` (in `message`):
+  - "The cover must be a photo."
+  - "Videos can be at most 1 minute."
+  - "Each video needs its duration and thumbnail."
+  - "A listing can have at most 6 photos and videos."
+  - "Each item's type must be image or video."
 url: "{{URL}}/products"
 method: POST
 body:
@@ -27,6 +40,13 @@ body:
             {
                 "key": "key-3",
                 "url": "https://res.cloudinary.com/dkp7wyq3t/image/upload/v1790181560/ECampusMart/Frame_1984080275_1_ngyggj.jpg"
+            },
+            {
+                "key": "ECampusMart/clip",
+                "url": "https://res.cloudinary.com/dkp7wyq3t/video/upload/v1790181560/ECampusMart/clip.mp4",
+                "type": "video", //optional for photos: "image"
+                "duration": 42, //whole seconds, at most 60
+                "thumbnail": "https://res.cloudinary.com/dkp7wyq3t/video/upload/v1790181560/ECampusMart/clip.jpg"
             }
         ]
     }

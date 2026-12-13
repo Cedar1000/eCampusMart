@@ -10,6 +10,7 @@ import {
   Validate,
   ValidateIf,
 } from 'class-validator';
+import { ValidListingMedia } from 'src/common/listing-media/listing-media';
 import {
   DeliveryDurationUnit,
   IsDeliveryDuration,
@@ -81,5 +82,7 @@ export class CreateProductDto {
 
   @IsNotEmpty()
   @IsArray()
+  // Photos and videos; see src/common/listing-media
+  @Validate(ValidListingMedia)
   images?: ProductImage[];
 }

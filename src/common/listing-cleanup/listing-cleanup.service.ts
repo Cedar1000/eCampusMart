@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager, In } from 'typeorm';
-import { deleteCloudinaryImages } from 'utils/cloudinary';
+import {
+  CloudinaryResourceType,
+  deleteCloudinaryMedia,
+} from 'utils/cloudinary';
 
 import { Product } from 'src/product/entities/product.entity';
 import { ProductImage } from 'src/product/entities/product-image.entity';
@@ -48,7 +51,7 @@ export class ListingCleanupService {
   ) {
     const { entity, image, idField } = LISTINGS[type];
 
-    const { imageKeys, count } = await this.dataSource.transaction(
+    const { media, count } = await this.dataSource.transaction(
       async (manager) => {
         const listings = await manager.find(entity, {
           where,
@@ -67,25 +70,29 @@ export class ListingCleanupService {
         const extraKeys = (await alsoDelete?.(manager, ids)) || [];
 
         return {
-          imageKeys: [...images.map(({ key }) => key), ...extraKeys],
+          media: [
+            ...images.map(({ key, type }) => ({ key, type })),
+            // Store logos and the like are photos
+            ...extraKeys.map((key) => ({ key, type: 'image' as const })),
+          ],
           count: ids.length,
         };
       },
     );
 
     // Outside the transaction: this can't be rolled back
-    await deleteCloudinaryImages(imageKeys);
+    await deleteCloudinaryMedia(media);
 
     return count;
   }
 
-  /** Deletes Cloudinary photos that an edit dropped from a listing */
+  /** Deletes the Cloudinary photos and videos an edit dropped from a listing */
   async deleteReplacedImages(
-    previousKeys: string[],
+    previous: { key: string; type?: CloudinaryResourceType | null }[],
     images: { key?: string }[],
   ) {
     const kept = new Set(images.map(({ key }) => key));
 
-    await deleteCloudinaryImages(previousKeys.filter((key) => !kept.has(key)));
+    await deleteCloudinaryMedia(previous.filter(({ key }) => !kept.has(key)));
   }
 }

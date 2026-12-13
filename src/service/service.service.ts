@@ -14,6 +14,7 @@ import { Queue } from 'bullmq';
 import { SERVICE_QUE, SERVICE_STORE_COUNT_JOB } from './service.constant';
 import { ServiceViewService } from 'src/service-view/service-view.service';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
+import { toMediaColumns } from 'src/common/listing-media/listing-media';
 
 interface ServiceStoreCountJobData {
   storeId: string;
@@ -105,15 +106,12 @@ export class ServiceService {
     if (images?.length) {
       const previous = await this.serviceImageRepo.find({
         where: { serviceId: id },
-        select: ['key'],
+        select: ['key', 'type'],
       });
 
       await this.serviceImageRepo.delete({ serviceId: id });
       await this.createProductImage(images, id);
-      await this.listingCleanupService.deleteReplacedImages(
-        previous.map(({ key }) => key),
-        images,
-      );
+      await this.listingCleanupService.deleteReplacedImages(previous, images);
     }
 
     return data;
@@ -156,14 +154,10 @@ export class ServiceService {
 
   async createProductImage(images: ServiceImage[], serviceId: string) {
     const serviceImages = images.map((image, index: number) => {
-      const serviceImage = new ServiceImage();
-      serviceImage.serviceId = serviceId;
-      serviceImage.url = image.url;
-      serviceImage.key = image.key;
-
-      serviceImage.isCoverImage = index === 0 ? true : false;
-
-      return serviceImage;
+      return Object.assign(new ServiceImage(), {
+        serviceId,
+        ...toMediaColumns(image, index),
+      });
     });
 
     return await this.serviceImageRepo.save(serviceImages);

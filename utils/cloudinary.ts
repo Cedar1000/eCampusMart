@@ -17,19 +17,42 @@ const getCloudinary = () => {
   return cloudinary;
 };
 
-// Deletes uploads by public id; failures are logged so they never block the request
-export const deleteCloudinaryImages = async (publicIds: string[]) => {
-  const ids = [...new Set(publicIds.filter(Boolean))];
+export type CloudinaryResourceType = 'image' | 'video';
 
-  // The Admin API accepts at most 100 public ids per call
-  for (let i = 0; i < ids.length; i += 100) {
-    try {
-      await getCloudinary().api.delete_resources(ids.slice(i, i + 100));
-    } catch (error) {
-      console.error('Cloudinary delete failed', error);
+// Deletes uploads by public id, each with its resource type: Cloudinary only
+// finds a video when asked for resource_type 'video', and otherwise silently
+// deletes nothing. Failures are logged so they never block the request
+export const deleteCloudinaryMedia = async (
+  items: { key?: string | null; type?: CloudinaryResourceType | null }[],
+) => {
+  const byType: Record<CloudinaryResourceType, Set<string>> = {
+    image: new Set(),
+    video: new Set(),
+  };
+
+  for (const { key, type } of items) {
+    if (key) byType[type === 'video' ? 'video' : 'image'].add(key);
+  }
+
+  for (const resourceType of ['image', 'video'] as const) {
+    const ids = [...byType[resourceType]];
+
+    // The Admin API accepts at most 100 public ids per call
+    for (let i = 0; i < ids.length; i += 100) {
+      try {
+        await getCloudinary().api.delete_resources(ids.slice(i, i + 100), {
+          resource_type: resourceType,
+        });
+      } catch (error) {
+        console.error('Cloudinary delete failed', resourceType, error);
+      }
     }
   }
 };
+
+// Photos only (store logos, generated images)
+export const deleteCloudinaryImages = (publicIds: string[]) =>
+  deleteCloudinaryMedia(publicIds.map((key) => ({ key, type: 'image' })));
 
 // Uploads a data URI (e.g. a generated image) and returns its secure URL
 export const uploadToCloudinary = async (

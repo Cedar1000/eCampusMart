@@ -7,7 +7,9 @@ import {
   IsBoolean,
   IsNotEmpty,
   IsOptional,
+  Validate,
 } from 'class-validator';
+import { ValidListingMedia } from 'src/common/listing-media/listing-media';
 
 import { PriceUnit } from '../enums/price.enum';
 import { ServiceStatus } from '../enums/service-status.enum';
@@ -61,5 +63,7 @@ export class UpdateServiceDto {
 
   @IsNotEmpty()
   @IsArray()
+  // Photos and videos; see src/common/listing-media
+  @Validate(ValidListingMedia)
   images?: ServiceImage[];
 }
