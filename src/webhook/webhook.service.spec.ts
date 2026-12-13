@@ -531,6 +531,80 @@ describe('WebhookService', () => {
     expect(manager.update).not.toHaveBeenCalled();
   });
 
+  describe('when Paystack gives up on a failed renewal', () => {
+    const disable = async () => {
+      await send('subscription.disable', {
+        subscription_code: 'SUB_1',
+        status: 'cancelled',
+      });
+      await flush();
+    };
+    const sentEmails = () =>
+      jest.mocked(sendEmail).mock.calls.map(([email]) => email);
+
+    it('emails the cancellation after the renewal failed', async () => {
+      Object.assign(subscription, {
+        status: SubscriptionStatus.INACTIVE,
+        subscriptionCode: 'SUB_1',
+      });
+
+      await disable();
+
+      expect(subscription.status).toBe(SubscriptionStatus.CANCELLED);
+      const [email] = sentEmails();
+      expect(email.subject).toBe('Subscription cancelled');
+      expect(email.text).toContain('Your subscription has been cancelled');
+      expect(email.text).toContain(
+        'we tried a few times to charge ₦5,000 to renew your Ada Cuts subscription',
+      );
+      expect(email.text).toContain("You won't be charged again");
+      expect(push.send).toHaveBeenCalledWith(
+        ['user-1'],
+        expect.objectContaining({
+          title: 'Subscription cancelled',
+          body: expect.stringContaining('after a few attempts') as string,
+        }),
+      );
+    });
+
+    it('sends it once, however often Paystack repeats the event', async () => {
+      Object.assign(subscription, {
+        status: SubscriptionStatus.INACTIVE,
+        subscriptionCode: 'SUB_1',
+      });
+
+      await disable();
+      await disable();
+
+      expect(sendEmail).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the plain notice for a subscription that was paid up', async () => {
+      Object.assign(subscription, {
+        status: SubscriptionStatus.ACTIVE,
+        subscriptionCode: 'SUB_1',
+      });
+
+      await disable();
+
+      const [email] = sentEmails();
+      expect(email.subject).toBe('Subscription cancelled');
+      expect(email.text).not.toContain('we tried a few times');
+      expect(email.text).toContain('has been cancelled and its services');
+    });
+
+    it('sends nothing when the seller already cancelled it in the app', async () => {
+      Object.assign(subscription, {
+        status: SubscriptionStatus.CANCELLED,
+        subscriptionCode: 'SUB_1',
+      });
+
+      await disable();
+
+      expect(sendEmail).not.toHaveBeenCalled();
+    });
+  });
+
   it('sends a reminder on invoice.create without changing anything', async () => {
     await send('invoice.create', {
       subscription: { subscription_code: 'SUB_1' },

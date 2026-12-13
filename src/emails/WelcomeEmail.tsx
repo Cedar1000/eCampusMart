@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 
 import { EMAIL_ASSETS, emailAssetSrc } from './assets';
 import { brand } from './theme';
+import { HeroImage } from './components/HeroImage';
 
 // The welcome email, from the Figma design "Welcome Email" (ECM file, node
 // 1:24495). Sent once, when an account's email is first verified
@@ -204,17 +205,7 @@ export const WelcomeEmail = ({ firstName }: WelcomeEmailProps) => (
               boxShadow: '0 4px 18px rgba(0, 0, 0, 0.06)',
             }}
           >
-            <Img
-              src={emailAssetSrc(EMAIL_ASSETS.welcomeHero)}
-              width="100%"
-              alt=""
-              style={{
-                borderRadius: '28px 28px 0 0',
-                display: 'block',
-                height: 'auto',
-                maxWidth: '100%',
-              }}
-            />
+            <HeroImage asset={EMAIL_ASSETS.welcomeHero} radius={28} />
 
             <Section style={{ padding: 24 }}>
               {/* Badge */}

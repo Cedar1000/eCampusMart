@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { EMAIL_ASSETS, emailAssetSrc, type EmailAsset } from './assets';
 import { nairaShort } from './format';
 import { brand } from './theme';
+import { HeroImage } from './components/HeroImage';
 
 // A paid subscription or a renewal, from the Figma design "Subscription
 // Successful" (ECM file, node 1:24556)
@@ -150,17 +151,7 @@ export const SubscriptionSuccessEmail = ({
                 boxShadow: '0 4px 18px rgba(0, 0, 0, 0.06)',
               }}
             >
-              <Img
-                src={emailAssetSrc(EMAIL_ASSETS.subscriptionHero)}
-                width="100%"
-                alt=""
-                style={{
-                  borderRadius: '30px 30px 0 0',
-                  display: 'block',
-                  height: 'auto',
-                  maxWidth: '100%',
-                }}
-              />
+              <HeroImage asset={EMAIL_ASSETS.subscriptionHero} radius={30} />
 
               {/* Confirmation */}
               <Section

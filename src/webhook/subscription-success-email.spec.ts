@@ -151,9 +151,19 @@ describe('subscription success email and push', () => {
       expect(email.text).toContain(
         "we couldn't renew your Daniel's Plug subscription because your payment of ₦900 didn't go through",
       );
+      // Paystack retries the card a few times before it cancels
+      expect(email.text).toContain("We'll try your card again");
+      expect(email.text).toContain(
+        "We'll try to charge ₦900 a few more times over the next few days",
+      );
+      expect(email.text).toContain(
+        'If every attempt fails, the subscription will be cancelled',
+      );
       expect(email.text).toContain('Your services are paused');
-      // Nothing it can't do: there's no automatic retry or card update
-      expect(email.text).not.toContain('try again automatically');
+      expect(email.text).toContain(
+        "They're listed again as soon as a payment goes through",
+      );
+      // There's no endpoint to change the card
       expect(email.text).not.toContain('update your payment method');
       expect(email.html).toContain('src="cid:renewal-issue-hero.jpg"');
     },

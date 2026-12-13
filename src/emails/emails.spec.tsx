@@ -6,6 +6,8 @@ import {
   verificationCodeEmail,
   orderCancelledEmail,
   orderPlacedEmail,
+  renewalIssueEmail,
+  subscriptionCancelledEmail,
   subscriptionSuccessEmail,
   walletFundedEmail,
   welcomeEmail,
@@ -20,6 +22,10 @@ import {
 import { renderForTest } from './send-email.mock';
 import { existsSync } from 'fs';
 import { inlineAttachmentsFor } from './assets';
+import { HERO_WIDTH } from './components/HeroImage';
+import { OrderCancelledEmail } from './OrderCancelledEmail';
+import { OrderPlacedEmail } from './OrderPlacedEmail';
+import { WalletFundedEmail } from './WalletFundedEmail';
 
 describe('email templates', () => {
   const codeEmails = [
@@ -333,5 +339,106 @@ describe('email templates', () => {
     for (const a of inlineAttachmentsFor(html)) {
       expect(existsSync(a.path)).toBe(true);
     }
+  });
+
+  it('warns that a failed renewal will be retried, then cancelled', () => {
+    const { html, text } = renderForTest(
+      renewalIssueEmail({
+        firstName: 'Ada',
+        storeName: "Daniel's Plug",
+        amount: '₦900',
+      }),
+    );
+
+    expect(text).toContain('Issue with your subscription renewal');
+    expect(text).toContain("We'll try your card again");
+    expect(text).toContain('the subscription will be cancelled');
+    expect(text).toContain('Your services are paused');
+    expect(
+      inlineAttachmentsFor(html)
+        .map((a) => a.cid)
+        .sort(),
+    ).toEqual([
+      'icon-clock.png',
+      'icon-shop.png',
+      'icon-warning.png',
+      'logo.png',
+      'renewal-issue-hero.jpg',
+    ]);
+  });
+
+  it('tells the seller the subscription was cancelled after the retries', () => {
+    const { html, text } = renderForTest(
+      subscriptionCancelledEmail({
+        firstName: null,
+        storeName: "Daniel's Plug",
+        amount: '₦900',
+      }),
+    );
+
+    expect(text).toContain('Subscription cancelled');
+    expect(text).toContain('Your subscription has been cancelled');
+    expect(text).toContain(
+      "Hi there, we tried a few times to charge ₦900 to renew your Daniel's Plug subscription",
+    );
+    expect(text).toContain("You won't be charged again");
+    expect(text).toContain('Your services are no longer listed');
+    expect(text).toContain('choose a plan in the EcampusMart app');
+    expect(
+      inlineAttachmentsFor(html)
+        .map((a) => a.cid)
+        .sort(),
+    ).toEqual([
+      'icon-shop.png',
+      'icon-warning.png',
+      'logo.png',
+      'subscription-cancelled-hero.jpg',
+    ]);
+    for (const a of inlineAttachmentsFor(html)) {
+      expect(existsSync(a.path)).toBe(true);
+    }
+  });
+  // A percentage width lets clients that ignore CSS draw the 2x hero at full
+  // size, wider than the card
+  it.each([
+    [
+      'subscription success',
+      subscriptionSuccessEmail({
+        plan: 'monthly',
+        amount: 90000,
+        store: { name: 'Store' },
+      }),
+    ],
+    [
+      'subscription renewed',
+      subscriptionSuccessEmail({
+        renewal: true,
+        activeUntil: '13 January 2027',
+        plan: 'monthly',
+        amount: 90000,
+        store: { name: 'Store' },
+      }),
+    ],
+    ['welcome', welcomeEmail('Ada')],
+    ['wallet funded', walletFundedEmail(WalletFundedEmail.PreviewProps)],
+    ['order placed', orderPlacedEmail(OrderPlacedEmail.PreviewProps)],
+    ['order cancelled', orderCancelledEmail(OrderCancelledEmail.PreviewProps)],
+    [
+      'renewal issue',
+      renewalIssueEmail({ storeName: 'Store', amount: '₦900' }),
+    ],
+    [
+      'subscription cancelled',
+      subscriptionCancelledEmail({ storeName: 'Store', amount: '₦900' }),
+    ],
+  ])('keeps the %s hero within the card', (_name, email) => {
+    const { html } = renderForTest(email);
+    const hero = html.match(/<img[^>]*-hero\.(?:jpg|png)[^>]*>/)?.[0] ?? '';
+
+    expect(hero).toContain(`width="${HERO_WIDTH}"`);
+    expect(hero).not.toContain('width="100%"');
+    expect(hero).toContain('max-width:100%');
+    expect(hero).toContain('width:100%');
+    expect(hero).toContain('height:auto');
   });
 });

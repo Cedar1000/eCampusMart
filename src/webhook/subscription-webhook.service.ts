@@ -21,6 +21,7 @@ import { sendTemplate } from 'utils/sendEmail';
 import {
   renewalIssueEmail,
   storeNoticeEmail,
+  subscriptionCancelledEmail,
   subscriptionSuccessEmail,
 } from 'src/emails';
 import { nairaShort } from 'src/emails/format';
@@ -52,6 +53,11 @@ const REFUND_STATUSES = [
 
 @Injectable()
 export class SubscriptionWebhookService {
+  // Subscriptions that subscription.disable ended while their renewal was
+  // unpaid: Paystack's retries all failed, so it gave up. notify() checks this
+  // to send the cancellation email; it only holds them for that one event
+  private readonly renewalGaveUp = new WeakSet<Subscription>();
+
   constructor(
     @InjectRepository(Subscription)
     private readonly subscriptionRepository: Repository<Subscription>,
@@ -156,11 +162,14 @@ export class SubscriptionWebhookService {
         }),
       ]);
 
+      const renewalGaveUp = this.renewalGaveUp.has(subscription);
+
       const email = getSubscriptionEmail(
         event,
         subscription,
         store?.name || 'your store',
         plan?.type,
+        renewalGaveUp,
       );
 
       if (!user || !email) return;
@@ -184,7 +193,9 @@ export class SubscriptionWebhookService {
         data,
       });
 
-      const kind = this.designedEmailKind(event, subscription);
+      const kind = renewalGaveUp
+        ? 'renewal-cancelled'
+        : this.designedEmailKind(event, subscription);
       const success = kind === 'new' || kind === 'renewal' ? kind : null;
       const campus =
         success && store?.campusId
@@ -218,12 +229,18 @@ export class SubscriptionWebhookService {
                 storeName: store?.name || 'store',
                 amount: nairaShort(Number(subscription.amount)),
               })
-            : storeNoticeEmail({
-                firstName: user.firstName,
-                eyebrow: 'Subscription',
-                heading: email.subject,
-                message: email.message,
-              }),
+            : kind === 'renewal-cancelled'
+              ? subscriptionCancelledEmail({
+                  firstName: user.firstName,
+                  storeName: store?.name || 'store',
+                  amount: nairaShort(Number(subscription.amount)),
+                })
+              : storeNoticeEmail({
+                  firstName: user.firstName,
+                  eyebrow: 'Subscription',
+                  heading: email.subject,
+                  message: email.message,
+                }),
       );
     } catch (error) {
       console.error('Subscription notice failed', event, error);
@@ -231,8 +248,9 @@ export class SubscriptionWebhookService {
   }
 
   // A paid subscription, a renewal and a failed renewal get the designed
-  // emails; every other event (free month, a failed first payment,
-  // cancellations) keeps the plain notice
+  // emails, as does the cancellation that follows failed renewal retries
+  // (renewalGaveUp); every other event (free month, a failed first payment,
+  // other cancellations) keeps the plain notice
   private designedEmailKind(
     event: string,
     subscription: Subscription,
@@ -594,6 +612,18 @@ export class SubscriptionWebhookService {
       const activated =
         subscription.status === SubscriptionStatus.PENDING &&
         status === SubscriptionStatus.ACTIVE;
+
+      // A failed renewal leaves the subscription INACTIVE while Paystack retries
+      // the card; subscription.disable then means every retry failed
+      if (
+        changed &&
+        subscription.status === SubscriptionStatus.INACTIVE &&
+        [SubscriptionStatus.CANCELLED, SubscriptionStatus.EXPIRED].includes(
+          status,
+        )
+      ) {
+        this.renewalGaveUp.add(subscription);
+      }
 
       subscription.status = status;
 

@@ -29,6 +29,7 @@ export const EMAIL_ASSETS = {
   iconLocation: 'icon-location.png',
   iconStar: 'icon-star.png',
   orderCancelledHero: 'order-cancelled-hero.jpg',
+  subscriptionCancelledHero: 'subscription-cancelled-hero.jpg',
 } as const;
 
 export type EmailAsset = (typeof EMAIL_ASSETS)[keyof typeof EMAIL_ASSETS];

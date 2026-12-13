@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { EMAIL_ASSETS, emailAssetSrc } from './assets';
 import { lagosDateTime, nairaShort, nairaWithKobo, splitNaira } from './format';
 import { brand } from './theme';
+import { HeroImage } from './components/HeroImage';
 
 // The receipt for a wallet top-up, from the Figma design "Wallet Funding
 // Succesful" (ECM file, node 1:24431)
@@ -154,17 +155,7 @@ export const WalletFundedEmail = ({
                 boxShadow: '0 4px 18px rgba(0, 0, 0, 0.06)',
               }}
             >
-              <Img
-                src={emailAssetSrc(EMAIL_ASSETS.walletHero)}
-                width="100%"
-                alt=""
-                style={{
-                  borderRadius: '28px 28px 0 0',
-                  display: 'block',
-                  height: 'auto',
-                  maxWidth: '100%',
-                }}
-              />
+              <HeroImage asset={EMAIL_ASSETS.walletHero} radius={28} />
 
               <Section style={{ padding: 24 }}>
                 {/* Status badge */}

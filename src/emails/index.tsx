@@ -14,6 +14,10 @@ import {
   type RenewalIssueEmailProps,
 } from './RenewalIssueEmail';
 import {
+  SubscriptionCancelledEmail,
+  type SubscriptionCancelledEmailProps,
+} from './SubscriptionCancelledEmail';
+import {
   SubscriptionSuccessEmail,
   type SubscriptionSuccessEmailProps,
 } from './SubscriptionSuccessEmail';
@@ -78,6 +82,11 @@ export const subscriptionSuccessEmail = (
 export const renewalIssueEmail = (props: RenewalIssueEmailProps) => (
   <RenewalIssueEmail {...props} />
 );
+
+// Paystack cancelled the subscription after its renewal retries failed
+export const subscriptionCancelledEmail = (
+  props: SubscriptionCancelledEmailProps,
+) => <SubscriptionCancelledEmail {...props} />;
 
 // The buyer's confirmation of a new order
 export const orderPlacedEmail = (props: OrderPlacedEmailProps) => (

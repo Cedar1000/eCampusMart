@@ -14,6 +14,8 @@ export const getSubscriptionEmail = (
   subscription: Subscription,
   storeName: string,
   planType?: PlanType,
+  // subscription.disable after Paystack's renewal retries all failed
+  renewalGaveUp = false,
 ): { subject: string; message: string } | null => {
   const amount = formatAmount(subscription.amount);
   const expiresAt = formatDate(subscription.expiresAt);
@@ -51,6 +53,13 @@ export const getSubscriptionEmail = (
       };
 
     case 'subscription.disable':
+      if (renewalGaveUp) {
+        return {
+          subject: 'Subscription cancelled',
+          message: `We couldn't renew your ${storeName} subscription after a few attempts, so it has been cancelled and its services are no longer listed. You won't be charged again.`,
+        };
+      }
+
       return subscription.status === SubscriptionStatus.EXPIRED
         ? {
             subject: 'Subscription ended',
@@ -76,7 +85,7 @@ export const getSubscriptionEmail = (
           }
         : {
             subject: 'Subscription renewal failed',
-            message: `We could not charge ${amount} to renew your ${storeName} subscription, so its services are no longer listed.`,
+            message: `We could not charge ${amount} to renew your ${storeName} subscription, so its services are paused. We'll try your card again over the next few days.`,
           };
 
     default:

@@ -14,6 +14,7 @@ import type { ReactNode } from 'react';
 import { EMAIL_ASSETS, emailAssetSrc, type EmailAsset } from '../assets';
 import { nairaWithKobo } from '../format';
 import { brand } from '../theme';
+import { HeroImage } from './HeroImage';
 
 // The pieces of the order emails (placed, cancelled), from the Figma design
 // "Order Placed" (ECM file, node 1:24624)
@@ -94,17 +95,7 @@ export const OrderShell = ({
               boxShadow: '0 4px 18px rgba(0, 0, 0, 0.06)',
             }}
           >
-            <Img
-              src={emailAssetSrc(hero)}
-              width="100%"
-              alt=""
-              style={{
-                borderRadius: '28px 28px 0 0',
-                display: 'block',
-                height: 'auto',
-                maxWidth: '100%',
-              }}
-            />
+            <HeroImage asset={hero} radius={28} />
             <Section style={{ padding: 24 }}>{children}</Section>
           </Section>
         </Section>
