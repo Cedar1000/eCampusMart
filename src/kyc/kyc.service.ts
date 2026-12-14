@@ -45,6 +45,25 @@ const KYC_SELECT = {
   kycVerifiedAt: true,
 } as const;
 
+// Didit's canonical JSON for X-Signature-V2: keys sorted, compact, Unicode
+// unescaped (what JSON.stringify does), whole-valued floats written as ints
+// (JSON.parse already reads 1.0 as 1)
+export const canonicalJson = (value: unknown): string => {
+  const sort = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(sort);
+    if (v !== null && typeof v === 'object') {
+      return Object.fromEntries(
+        Object.keys(v)
+          .sort()
+          .map((key) => [key, sort((v as Record<string, unknown>)[key])]),
+      );
+    }
+    return v;
+  };
+
+  return JSON.stringify(sort(value));
+};
+
 const isUniqueViolation = (error: unknown) =>
   (error as { code?: string })?.code === '23505';
 
@@ -224,8 +243,14 @@ export class KycService implements OnModuleInit {
     return { status: 'success', data: toKycSummary(null) };
   }
 
-  // Didit's signature: hex HMAC-SHA256 of the raw body with the webhook
-  // secret, in X-Signature (X-Signature-Previous while a secret is rotated)
+  // Didit signs each webhook with the destination's secret
+  // (DIDIT_WEBHOOK_SECRET), in hex HMAC-SHA256, two ways:
+  // - X-Signature-V2, over the body as canonical JSON (keys sorted, compact,
+  //   Unicode unescaped, whole floats as ints). Didit recommends it: it holds
+  //   even if something re-encodes the body on the way in.
+  // - X-Signature, over the raw bytes.
+  // Either is accepted, as are their -Previous versions while a secret is
+  // rotated. X-Timestamp must be within 5 minutes
   verifyWebhook(
     rawBody: Buffer | undefined,
     headers: Record<string, string | string[] | undefined>,
@@ -233,29 +258,67 @@ export class KycService implements OnModuleInit {
   ) {
     const secret = this.config.get<string>('DIDIT_WEBHOOK_SECRET');
 
-    if (!secret || !rawBody)
+    if (!secret) {
+      this.logger.error(
+        'Didit webhook refused: DIDIT_WEBHOOK_SECRET is not set',
+      );
       throw new UnauthorizedException('Invalid signature');
+    }
+
+    if (!rawBody) {
+      this.logger.error('Didit webhook refused: no raw body to check');
+      throw new UnauthorizedException('Invalid signature');
+    }
 
     const timestamp = Number(headers['x-timestamp']);
     if (
       !Number.isFinite(timestamp) ||
       Math.abs(nowS - timestamp) > WEBHOOK_MAX_AGE_S
     ) {
+      this.logger.warn(
+        `Didit webhook refused: stale or missing X-Timestamp (${String(headers['x-timestamp'])}, server time ${nowS})`,
+      );
       throw new UnauthorizedException('Stale webhook');
     }
 
-    const expected = createHmac('sha256', secret).update(rawBody).digest();
-    const matches = ['x-signature', 'x-signature-previous'].some((name) => {
-      const value = headers[name];
-      if (typeof value !== 'string' || !/^[0-9a-f]+$/i.test(value))
-        return false;
-      const given = Buffer.from(value, 'hex');
-      return (
-        given.length === expected.length && timingSafeEqual(given, expected)
-      );
-    });
+    const sign = (data: string | Buffer) =>
+      createHmac('sha256', secret).update(data).digest();
 
-    if (!matches) throw new UnauthorizedException('Invalid signature');
+    const matches = (names: string[], expected: Buffer) =>
+      names.some((name) => {
+        const value = headers[name];
+        if (typeof value !== 'string' || !/^[0-9a-f]+$/i.test(value))
+          return false;
+        const given = Buffer.from(value, 'hex');
+        return (
+          given.length === expected.length && timingSafeEqual(given, expected)
+        );
+      });
+
+    let canonical: string | null = null;
+    try {
+      canonical = canonicalJson(JSON.parse(rawBody.toString('utf8')));
+    } catch {
+      canonical = null;
+    }
+
+    const valid =
+      (canonical !== null &&
+        matches(
+          ['x-signature-v2', 'x-signature-v2-previous'],
+          sign(canonical),
+        )) ||
+      matches(['x-signature', 'x-signature-previous'], sign(rawBody));
+
+    if (!valid) {
+      const sent = Object.keys(headers)
+        .filter((name) => name.startsWith('x-signature'))
+        .join(', ');
+      this.logger.warn(
+        `Didit webhook refused: no signature matched (headers sent: ${sent || 'none'}). Check DIDIT_WEBHOOK_SECRET is this destination's secret`,
+      );
+      throw new UnauthorizedException('Invalid signature');
+    }
   }
 
   // A person settled a check that was in review. Repeats are ignored

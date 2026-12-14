@@ -8,9 +8,13 @@ description: |-
 
   The user then gets a `kyc-updated` notification and push with `data.status`.
 
-  **Security:** no sign-in. The server checks:
-  - `X-Signature`, a hex HMAC-SHA256 of the raw body with `DIDIT_WEBHOOK_SECRET`. `X-Signature-Previous` is also accepted while the secret is being rotated.
-  - `X-Timestamp`, which must be within 5 minutes.
+  **Security:** no sign-in. The server checks a hex HMAC-SHA256 made with `DIDIT_WEBHOOK_SECRET`, which must be the secret of this webhook destination in Didit's console. Either of these is accepted:
+  - `X-Signature-V2` (Didit's recommended one), over the body as canonical JSON: keys sorted, compact, Unicode unescaped.
+  - `X-Signature`, over the raw body.
+
+  Their `-Previous` versions are also accepted while the secret is being rotated. `X-Timestamp` must be within 5 minutes.
+
+  A 401 says which check failed (`Invalid signature` or `Stale webhook`), and the server log gives the reason.
 
   **Behaviour:**
   - Repeats, and checks that aren't in review, are ignored.
@@ -21,7 +25,7 @@ description: |-
 url: "{{URL}}/kyc/webhook"
 method: POST
 headers:
-  X-Signature: "<hex HMAC-SHA256 of the raw body>"
+  X-Signature-V2: "<hex HMAC-SHA256 of the canonical JSON body>"
   X-Timestamp: "<unix seconds>"
 body:
   type: json

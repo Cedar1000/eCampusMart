@@ -7,7 +7,13 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { type DiditResponse, mapDiditResponse } from './didit.client';
+import axios from 'axios';
+import { Logger } from '@nestjs/common';
+import {
+  DiditClient,
+  type DiditResponse,
+  mapDiditResponse,
+} from './didit.client';
 import { isValidKycDob } from './dto/verify-nin.dto';
 import { decryptNin, encryptNin, hashNin } from './nin-crypto';
 import { KycService } from './kyc.service';
@@ -405,6 +411,52 @@ describe('KycService webhook', () => {
     ).not.toThrow();
   });
 
+  // As Didit sends it: spaced, keys unsorted, Unicode escaped. X-Signature-V2
+  // signs the canonical form, so it still matches after any re-encoding
+  it('accepts X-Signature-V2 over the canonical JSON', () => {
+    const { service } = makeService();
+    const sent = Buffer.from(
+      '{"webhook_type": "status.updated", "status": "Approved", "session_id": "req-1", "decision": {"name": "Jos\\u00e9", "score": 100}}',
+    );
+    const canonical =
+      '{"decision":{"name":"José","score":100},"session_id":"req-1","status":"Approved","webhook_type":"status.updated"}';
+    const v2 = createHmac('sha256', 'whsec').update(canonical).digest('hex');
+
+    expect(() =>
+      service.verifyWebhook(
+        sent,
+        { 'x-signature-v2': v2, 'x-timestamp': String(now) },
+        now,
+      ),
+    ).not.toThrow();
+    expect(() =>
+      service.verifyWebhook(
+        sent,
+        {
+          'x-signature-v2': 'ab',
+          'x-signature-v2-previous': v2,
+          'x-timestamp': String(now),
+        },
+        now,
+      ),
+    ).not.toThrow();
+  });
+
+  it('rejects a V2 signature made with another secret', () => {
+    const { service } = makeService();
+    const v2 = createHmac('sha256', 'other-secret')
+      .update('{"session_id":"req-1"}')
+      .digest('hex');
+
+    expect(() =>
+      service.verifyWebhook(
+        body,
+        { 'x-signature-v2': v2, 'x-timestamp': String(now) },
+        now,
+      ),
+    ).toThrow('Invalid signature');
+  });
+
   it('rejects a bad or stale signature', () => {
     const { service } = makeService();
     expect(() =>
@@ -502,5 +554,66 @@ describe('KycVerifiedGuard', () => {
     await expect(
       guardWith('true', true).canActivate(contextFor('u1')),
     ).resolves.toBe(true);
+  });
+});
+
+describe('DiditClient', () => {
+  const post = jest.spyOn(axios, 'post');
+  const client = new DiditClient({
+    get: (k: string) => (k === 'DIDIT_API_KEY' ? 'key' : undefined),
+  } as never);
+  const input = {
+    nin: '12345678901',
+    firstName: 'Ada',
+    lastName: 'Obi',
+    dateOfBirth: '2000-01-31',
+    userId: 'u1',
+  };
+
+  afterAll(() => post.mockRestore());
+
+  // The sandbox reply the app team got from Didit
+  it("verifies the reply Didit's sandbox sends", async () => {
+    post.mockResolvedValueOnce({
+      status: 200,
+      data: {
+        request_id: 'req-9',
+        database_validation: {
+          status: 'Approved',
+          match_type: 'full_match',
+          match_score: 100,
+          issuing_state: 'NGA',
+          validations: [{ outcome_code: 'MATCH' }],
+          warnings: [],
+        },
+        vendor_data: 'u1',
+        metadata: null,
+      },
+    });
+
+    await expect(client.checkNin(input)).resolves.toEqual({
+      kind: 'result',
+      status: 'verified',
+      requestId: 'req-9',
+    });
+  });
+
+  it("logs a reply it cannot read as its own failure, not Didit's", async () => {
+    const error = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    post.mockResolvedValueOnce({
+      status: 200,
+      data: { request_id: 'r', database_validation: { status: 7 } },
+    });
+
+    await expect(client.checkNin(input)).resolves.toEqual({
+      kind: 'unavailable',
+    });
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining("Couldn't read Didit's 200 reply"),
+      expect.anything(),
+    );
+    error.mockRestore();
   });
 });
