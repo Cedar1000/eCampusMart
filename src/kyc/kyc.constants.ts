@@ -55,6 +55,9 @@ export const SANDBOX_TEST_NINS: Record<
 
 export const KYC_MESSAGES = {
   unavailable: "Couldn't reach NIMC. Try again in a few minutes.",
+  // The server is missing KYC_ENCRYPTION_KEY: not NIMC's fault, so it says so
+  notConfigured:
+    "NIN checks aren't set up on this server yet. Try again later.",
   alreadyVerified: 'Your identity is already verified.',
   inReview:
     'Your NIN check is in review. We will let you know when it is done.',

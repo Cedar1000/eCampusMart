@@ -18,7 +18,8 @@ description: |-
   - 409: already verified, a check is in review, or a check is still running.
   - 409: "This NIN is already verified on another account."
   - 429: more than 3 checks in 24 hours.
-  - 503: "Couldn't reach NIMC. Try again in a few minutes." This doesn't use up one of the 3 tries. Also returned when the server is missing its NIN encryption key (`KYC_ENCRYPTION_KEY`).
+  - 503: "Couldn't reach NIMC. Try again in a few minutes." This doesn't use up one of the 3 tries.
+  - 503: "NIN checks aren't set up on this server yet. Try again later." The server is missing its NIN encryption key (`KYC_ENCRYPTION_KEY`). Not counted either.
 
   Only an answer from NIMC uses one of the 3 daily tries. A 503 or a server error (500) gives the try back.
 

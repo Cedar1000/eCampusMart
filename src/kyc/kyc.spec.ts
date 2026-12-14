@@ -7,7 +7,7 @@ import {
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { mapDiditResponse } from './didit.client';
+import { type DiditResponse, mapDiditResponse } from './didit.client';
 import { isValidKycDob } from './dto/verify-nin.dto';
 import { decryptNin, encryptNin, hashNin } from './nin-crypto';
 import { KycService } from './kyc.service';
@@ -17,53 +17,85 @@ import { toKycSummary } from './kyc.constants';
 process.env.KYC_ENCRYPTION_KEY = 'test-key-that-is-at-least-32-characters-long';
 
 describe('mapDiditResponse', () => {
+  // Didit's answer, as its docs show it: the result is under database_validation
+  const answer = (result: object, requestId = 'r1') =>
+    ({
+      request_id: requestId,
+      database_validation: { issuing_state: 'NGA', ...result },
+      vendor_data: 'u1',
+    }) as DiditResponse;
+
   it('verifies only an Approved full match', () => {
+    expect(
+      mapDiditResponse(
+        answer({ status: 'Approved', match_type: 'full_match' }),
+      ),
+    ).toEqual({ kind: 'result', status: 'verified', requestId: 'r1' });
+  });
+
+  // What Didit's sandbox always answers
+  it('verifies the sandbox answer', () => {
+    expect(
+      mapDiditResponse(
+        answer({
+          status: 'Approved',
+          match_type: 'full_match',
+          match_score: 100,
+          validations: [{ outcome_code: 'MATCH' }],
+          warnings: [],
+        }),
+      ),
+    ).toMatchObject({ status: 'verified' });
+  });
+
+  it('sends an Approved partial match to review', () => {
+    expect(
+      mapDiditResponse(
+        answer({ status: 'Approved', match_type: 'partial_match' }),
+      ),
+    ).toMatchObject({ status: 'in_review' });
+  });
+
+  it('maps In Review and Declined', () => {
+    expect(mapDiditResponse(answer({ status: 'In Review' }))).toMatchObject({
+      status: 'in_review',
+    });
+    expect(
+      mapDiditResponse(answer({ status: 'Declined', match_type: 'no_match' })),
+    ).toMatchObject({ status: 'declined' });
+    expect(
+      mapDiditResponse(
+        answer({
+          status: 'Declined',
+          validations: [{ outcome_code: 'DOCUMENT_NOT_FOUND' }],
+        }),
+      ),
+    ).toMatchObject({ status: 'declined' });
+  });
+
+  it('ignores a status outside database_validation', () => {
     expect(
       mapDiditResponse({
         request_id: 'r1',
         status: 'Approved',
         match_type: 'full_match',
-      }),
-    ).toEqual({ kind: 'result', status: 'verified', requestId: 'r1' });
-  });
-
-  it('sends an Approved partial match to review', () => {
-    expect(
-      mapDiditResponse({
-        request_id: 'r1',
-        status: 'Approved',
-        match_type: 'partial_match',
-      }),
+      } as never),
     ).toMatchObject({ status: 'in_review' });
-  });
-
-  it('maps In Review and Declined', () => {
-    expect(mapDiditResponse({ status: 'In Review' })).toMatchObject({
-      status: 'in_review',
-    });
-    expect(
-      mapDiditResponse({ status: 'Declined', match_type: 'no_match' }),
-    ).toMatchObject({ status: 'declined' });
-    expect(
-      mapDiditResponse({
-        status: 'Declined',
-        validations: [{ outcome_code: 'DOCUMENT_NOT_FOUND' }],
-      }),
-    ).toMatchObject({ status: 'declined' });
   });
 
   it('treats a registry outage as unavailable', () => {
     expect(
-      mapDiditResponse({
-        status: 'In Review',
-        validations: [{ outcome_code: 'REGISTRY_UNAVAILABLE' }],
-      }),
+      mapDiditResponse(
+        answer({
+          status: 'In Review',
+          validations: [{ outcome_code: 'REGISTRY_UNAVAILABLE' }],
+        }),
+      ),
     ).toEqual({ kind: 'unavailable' });
     expect(
-      mapDiditResponse({
-        status: 'In Review',
-        errors: [{ code: 'REGISTRY_ERROR' }],
-      }),
+      mapDiditResponse(
+        answer({ status: 'Approved', errors: [{ code: 'REGISTRY_ERROR' }] }),
+      ),
     ).toEqual({ kind: 'unavailable' });
   });
 });
@@ -279,7 +311,7 @@ describe('KycService.verifyNin', () => {
 
         await expect(
           service.verifyNin('u1', { ...dto, nin: '00000000001' }),
-        ).rejects.toBeInstanceOf(ServiceUnavailableException);
+        ).rejects.toThrow("NIN checks aren't set up on this server yet");
         expect(txRepo.save).not.toHaveBeenCalled();
         expect(didit.checkNin).not.toHaveBeenCalled();
       },
@@ -312,6 +344,13 @@ describe('KycService.verifyNin', () => {
       ConflictException,
     );
     expect(checks.delete).not.toHaveBeenCalled();
+  });
+
+  it('treats DIDIT_MODE as sandbox whatever its case or spacing', async () => {
+    const { service, didit } = makeService({ mode: ' Sandbox ' });
+    const res = await service.verifyNin('u1', { ...dto, nin: '00000000001' });
+    expect(res.data.status).toBe('declined');
+    expect(didit.checkNin).not.toHaveBeenCalled();
   });
 
   it('sends the test NINs to Didit in live mode', async () => {

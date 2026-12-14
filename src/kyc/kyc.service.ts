@@ -80,7 +80,11 @@ export class KycService implements OnModuleInit {
   }
 
   get isSandbox() {
-    return this.config.get<string>('DIDIT_MODE') === 'sandbox';
+    // "Sandbox" or "sandbox " in the environment still means sandbox
+    return (
+      (this.config.get<string>('DIDIT_MODE') ?? '').trim().toLowerCase() ===
+      'sandbox'
+    );
   }
 
   async getKyc(userId: string) {
@@ -115,7 +119,7 @@ export class KycService implements OnModuleInit {
     // A server set up without the key can't store or look up a NIN
     if (!ninKeyIsSet()) {
       this.logger.error('NIN check refused: KYC_ENCRYPTION_KEY is not set');
-      throw new ServiceUnavailableException(KYC_MESSAGES.unavailable);
+      throw new ServiceUnavailableException(KYC_MESSAGES.notConfigured);
     }
 
     const ninHash = hashNin(nin);
@@ -349,11 +353,13 @@ export class KycService implements OnModuleInit {
           createdAt: MoreThan(new Date(Date.now() - KYC_IN_FLIGHT_MS)),
         },
       });
+
       if (running) throw new ConflictException(KYC_MESSAGES.running);
 
       const used = await repo.count({
         where: { userId, createdAt: MoreThan(new Date(Date.now() - DAY_MS)) },
       });
+
       if (used >= KYC_DAILY_LIMIT) {
         throw new HttpException(
           KYC_MESSAGES.limit,

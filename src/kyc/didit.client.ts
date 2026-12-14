@@ -24,12 +24,18 @@ export interface DiditCheckInput {
   userId: string;
 }
 
-interface DiditResponse {
-  request_id?: string;
+// Didit nests the result: { request_id, database_validation: { status,
+// match_type, validations, errors }, vendor_data }
+interface DiditValidation {
   status?: string;
   match_type?: string | null;
   validations?: { outcome_code?: string }[];
   errors?: { code?: string; error?: string; outcome_code?: string }[];
+}
+
+export interface DiditResponse {
+  request_id?: string;
+  database_validation?: DiditValidation | null;
 }
 
 const REGISTRY_DOWN = new Set(['REGISTRY_UNAVAILABLE', 'REGISTRY_ERROR']);
@@ -38,20 +44,26 @@ const REGISTRY_DOWN = new Set(['REGISTRY_UNAVAILABLE', 'REGISTRY_ERROR']);
 // unless told to decline it, and its only other choice is to do nothing, so a
 // partial match comes back Approved: only Approved with full_match verifies
 export const mapDiditResponse = (body: DiditResponse): DiditOutcome => {
+  const result = body.database_validation ?? {};
+
   const codes = [
-    ...(body.validations ?? []).map((v) => v?.outcome_code),
-    ...(body.errors ?? []).flatMap((e) => [e?.code, e?.error, e?.outcome_code]),
+    ...(result.validations ?? []).map((v) => v?.outcome_code),
+    ...(result.errors ?? []).flatMap((e) => [
+      e?.code,
+      e?.error,
+      e?.outcome_code,
+    ]),
   ].filter((c): c is string => typeof c === 'string');
 
   if (codes.some((c) => REGISTRY_DOWN.has(c))) return { kind: 'unavailable' };
 
   const requestId = body.request_id ?? null;
-  const status = (body.status ?? '').toLowerCase();
+  const status = (result.status ?? '').toLowerCase();
 
   if (status === 'approved') {
     return {
       kind: 'result',
-      status: body.match_type === 'full_match' ? 'verified' : 'in_review',
+      status: result.match_type === 'full_match' ? 'verified' : 'in_review',
       requestId,
     };
   }
