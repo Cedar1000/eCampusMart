@@ -535,8 +535,17 @@ describe('KycVerifiedGuard', () => {
       } as never,
     );
 
-  it.each([undefined, 'false', ''])(
-    'lets unverified users withdraw while the switch is off (%s)',
+  it.each([undefined, '', 'true'])(
+    '403s unverified users by default (switch %s)',
+    async (required) => {
+      await expect(
+        guardWith(required, false).canActivate(contextFor('u1')),
+      ).rejects.toThrow('Verify your identity with your NIN');
+    },
+  );
+
+  it.each(['false', ' FALSE '])(
+    'lets unverified users through only when switched off (%s)',
     async (required) => {
       await expect(
         guardWith(required, false).canActivate(contextFor('u1')),
@@ -544,15 +553,15 @@ describe('KycVerifiedGuard', () => {
     },
   );
 
-  it('403s unverified users once KYC_WITHDRAWALS_REQUIRE_NIN=true', async () => {
+  it('403s a request with no signed-in user', async () => {
     await expect(
-      guardWith('true', false).canActivate(contextFor('u1')),
+      guardWith(undefined, true).canActivate(contextFor()),
     ).rejects.toThrow('Verify your identity with your NIN');
   });
 
-  it('lets verified users through when the switch is on', async () => {
+  it('lets verified users through', async () => {
     await expect(
-      guardWith('true', true).canActivate(contextFor('u1')),
+      guardWith(undefined, true).canActivate(contextFor('u1')),
     ).resolves.toBe(true);
   });
 });
