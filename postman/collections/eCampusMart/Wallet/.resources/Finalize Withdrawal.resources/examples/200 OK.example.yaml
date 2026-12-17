@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{URL}}/wallet/withdraw/wd_9f3c2a1b7e/finalize"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "otp": "123456"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    content-type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "data": {
+          "reference": "wd_9f3c2a1b7e",
+          "transferStatus": "pending"
+        }
+      }
+order: 1000

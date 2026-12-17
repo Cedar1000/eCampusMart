@@ -7,6 +7,7 @@ description: |-
   - A video adds `"type": "video"`, `"duration"` (whole seconds, at most 60) and `"thumbnail"` (its poster frame URL). Upload it to Cloudinary's `video/upload` with the signature from `POST /uploads/signature`.
   - Responses return `type`, `duration` and `thumbnail` on every item. `duration` and `thumbnail` are `null` for photos.
   - On edit, sending `images` replaces the whole list. Photos and videos left out are deleted from Cloudinary.
+  - **Cover:** the first item in `images` becomes the cover (`isCoverImage: true`; every other item `false`), on create and on every update that sends `images`. To change the cover, send the whole list again with the chosen photo first. An update without `images` (or with an empty list) keeps the current photos and cover.
 
   400s for `images` (in `message`):
   - "The cover must be a photo."

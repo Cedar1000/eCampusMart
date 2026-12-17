@@ -1,5 +1,6 @@
 import { IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
 import { DeliveryDurationDto } from 'src/common/delivery-duration/delivery-duration.dto';
+import { StoreAddress } from 'src/common/store-address/store-address';
 
 // Products uploaded to the store inherit its delivery duration
 export class CreateProductStoreDto extends DeliveryDurationDto {
@@ -19,9 +20,8 @@ export class CreateProductStoreDto extends DeliveryDurationDto {
   @IsString()
   campusId?: string;
 
-  @IsOptional()
-  @IsString()
-  address?: string;
+  @StoreAddress()
+  address?: string | null;
 
   @IsOptional()
   @IsString()

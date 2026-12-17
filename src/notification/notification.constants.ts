@@ -55,6 +55,14 @@ export type PushData =
       reference: string;
       amount: number;
     }
+  // The payout didn't reach the bank (or the bank returned it, reversed: true);
+  // the money is back in the wallet
+  | {
+      type: 'wallet-withdrawal-failed';
+      reference: string;
+      amount: number;
+      reversed: boolean;
+    }
   // Money another user sent to this user's wallet
   | {
       type: 'transfer-received';

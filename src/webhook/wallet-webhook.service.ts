@@ -86,7 +86,11 @@ export class WalletWebhookService {
           where: { id: transaction.walletId },
         });
         if (!wallet) throw new BadRequestException('Wallet not found');
-        return { userId: wallet.userId, amount: Number(transaction.amount) };
+        return {
+          succeeded: true,
+          userId: wallet.userId,
+          amount: Number(transaction.amount),
+        };
       }
       if (
         event === 'transfer.failed' &&
@@ -107,23 +111,44 @@ export class WalletWebhookService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!wallet) throw new BadRequestException('Wallet not found');
-      const beforeBalance = Number(wallet.balance);
-      wallet.balance = beforeBalance + Number(transaction.amount);
-      transaction.beforeBalance = beforeBalance;
+      wallet.balance = Number(wallet.balance) + Number(transaction.amount);
+      // The debit is given back, so overall this withdrawal moved nothing
+      transaction.beforeBalance = wallet.balance;
       transaction.afterBalance = wallet.balance;
       transaction.status = TransactionStatus.FAILED;
       await manager.save([wallet, transaction]);
-      return null;
+      return {
+        succeeded: false,
+        userId: wallet.userId,
+        amount: Number(transaction.amount),
+      };
     });
 
-    if (completed) {
-      const amount = completed.amount / 100;
-      await this.pushService.send([completed.userId], {
-        title: 'Withdrawal successful',
-        body: `₦${amount.toLocaleString('en-NG')} was sent to your bank account`,
-        data: { type: 'wallet-withdrawal-success', reference, amount },
-      });
-    }
+    if (!completed) return;
+
+    const amount = completed.amount / 100;
+    const naira = `₦${amount.toLocaleString('en-NG')}`;
+
+    // The final outcome of a payout that wasn't settled when it started
+    await this.pushService.send(
+      [completed.userId],
+      completed.succeeded
+        ? {
+            title: 'Withdrawal successful',
+            body: `${naira} was sent to your bank account`,
+            data: { type: 'wallet-withdrawal-success', reference, amount },
+          }
+        : {
+            title: 'Withdrawal failed',
+            body: `${naira} couldn't be sent to your bank, so it's back in your wallet`,
+            data: {
+              type: 'wallet-withdrawal-failed',
+              reference,
+              amount,
+              reversed: event === 'transfer.reversed',
+            },
+          },
+    );
   }
 
   // Credits the wallet once, and only if Paystack took the amount and currency we expect
@@ -280,7 +305,11 @@ export class WalletWebhookService {
     await this.dataSource
       .createQueryBuilder()
       .update(Transaction)
-      .set({ status: TransactionStatus.FAILED })
+      // Nothing was credited, so the balance didn't move
+      .set({
+        status: TransactionStatus.FAILED,
+        afterBalance: () => '"beforeBalance"',
+      })
       .where('reference = :reference AND status = :pending', {
         reference,
         pending: TransactionStatus.PENDING,

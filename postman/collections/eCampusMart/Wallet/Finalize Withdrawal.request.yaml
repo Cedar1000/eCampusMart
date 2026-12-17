@@ -1,0 +1,26 @@
+$kind: http-request
+description: |-
+  Approves a withdrawal that came back with `transferStatus: "otp"` (`requiresApproval: true`), using the code Paystack sent to the eCampusMart account owner. It's for the business's own tooling, not for users: users never receive this code.
+
+  **Body:** `otp`, 4 to 8 digits.
+
+  **Response** (200): `data: { reference, transferStatus }`, Paystack's status after approval, usually `pending` or `success`. The final outcome reaches the user as described in **Withdraw**.
+
+  **Errors:**
+  - 400 "Withdrawal does not need approval": the withdrawal isn't pending, or never needed approval.
+  - 400 with Paystack's message, such as a wrong code.
+  - 404 "Withdrawal not found".
+url: "{{URL}}/wallet/withdraw/wd_9f3c2a1b7e/finalize"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "otp": "123456"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Finalize Withdrawal.resources/examples
+order: 6000

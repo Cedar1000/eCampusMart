@@ -1,4 +1,10 @@
 $kind: http-request
+description: |-
+  Deletes your service store together with everything in it, in one database transaction: its services and their favourites. Either all of it is deleted or none of it is, so there's no need to delete the services first. The photos and videos of the services, and the store's logo and banner, are then removed from Cloudinary.
+
+  Before anything is deleted, the store's paid plan is cancelled on Paystack so it isn't billed again. If Paystack can't be reached, the answer is 502 "Could not cancel the store subscription, please try again" and nothing is deleted.
+
+  **Errors:** 404 if the store doesn't exist.
 url: "{{URL}}/service-stores/5073cd3b-1b0d-4623-87c9-fa96fa866ee3"
 method: DELETE
 body:

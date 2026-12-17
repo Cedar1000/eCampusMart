@@ -1,4 +1,6 @@
 $kind: http-request
+description: |-
+  **`address`** (optional): free text, such as "12 Moremi Road, UNILAG, Akoka". Spaces at either end are trimmed, and it can be at most 200 characters (400 "address must be at most 200 characters"). To clear it, send `null`, `""` or only spaces: it's saved as `null`. Leaving it out keeps the current one. Every store response returns it, `null` when there is none.
 url: "{{URL}}/service-stores/4f2c8099-4714-4a63-8a9f-fd3e187ca091"
 method: PATCH
 body:
@@ -8,6 +10,7 @@ body:
         "categoryId": "5883829e-5e25-4577-8992-b3cdcb4cdbf5",
         "name": "Sweet Crumbs Bakery",
         "description": "Fresh cakes, pastries, bread, and custom celebration orders.",
+        "address": "12 Moremi Road, UNILAG, Akoka", //optional, at most 200 characters. null or "" clears it
         "logo": "https://cdn.example.com/service-stores/sweet-crumbs/logo.png",
         "logoKey": "service-stores/sweet-crumbs/logo.png",
         "banner": "https://cdn.example.com/service-stores/sweet-crumbs/banner.png",

@@ -8,6 +8,7 @@ import {
 } from 'class-validator';
 
 import type { ServiceAvailability } from '../entities/service-store.entity';
+import { StoreAddress } from 'src/common/store-address/store-address';
 
 export class CreateServiceStoreDto {
   @IsOptional()
@@ -30,9 +31,8 @@ export class CreateServiceStoreDto {
   @IsString()
   name: string;
 
-  @IsOptional()
-  @IsString()
-  address?: string;
+  @StoreAddress()
+  address?: string | null;
 
   @IsOptional()
   @IsString()

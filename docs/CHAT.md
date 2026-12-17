@@ -11,6 +11,11 @@ Base URL in development: `http://localhost:3000` (Socket.IO on `ws://localhost:3
 
 Newest first. Each entry says what changed for the app.
 
+**17 Dec 2026**
+
+- **Searching the inbox.** `GET /chat/conversations/:participantId?search=collins` matches the other participant's name or the last message's text, paged like the rest of the list. Before, any `search` answered `500`.
+- **Unknown query parameters are a `400`**, such as "property foo should not exist", instead of a `500`. The list accepts `search`, `page`, `limit`, `sort` and `relations`. See [List conversations](#list-conversations).
+
 **12 Nov 2026**
 
 - **The access token is required to connect.** The `userid` header is no longer accepted; a socket without a valid token is disconnected at once. Connect with `io(url, { auth: { token } })`. See [Connecting](#connecting).
@@ -663,11 +668,14 @@ The conversations a participant is in, most recently active first, each with the
 
 **Query parameters**
 
-| Param   | Default          | Example          | Notes                                   |
-| ------- | ---------------- | ---------------- | --------------------------------------- |
-| `page`  | `1`              | `2`              |                                         |
-| `limit` | `10`             | `20`             |                                         |
-| `sort`  | `desc-updatedAt` | `asc-createdAt`  | `<asc\|desc>-<field>`                   |
+| Param    | Default          | Example          | Notes                                   |
+| -------- | ---------------- | ---------------- | --------------------------------------- |
+| `search` |                  | `collins`        | Up to 100 characters. Matches, ignoring case, the other participant's name (a user's full name or a store's name) or the last message's text. A last message the user cleared isn't searched |
+| `page`   | `1`              | `2`              | A whole number from 1                   |
+| `limit`  | `10`             | `20`             | A whole number from 1                   |
+| `sort`   | `desc-updatedAt` | `asc-createdAt`  | `desc-updatedAt`, `asc-updatedAt`, `desc-createdAt` or `asc-createdAt` |
+
+Any other query parameter is a `400`, for example "property foo should not exist". Search results are paged like the rest of the list.
 
 **Example**
 

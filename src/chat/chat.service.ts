@@ -5,7 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ArrayContains, ArrayOverlap, In, MoreThan, Repository } from 'typeorm';
+import {
+  ArrayContains,
+  ArrayOverlap,
+  In,
+  MoreThan,
+  Repository,
+  Raw,
+} from 'typeorm';
 import * as factory from 'utils/handlerFactory';
 import IQuery from 'interfaces/query.Interface';
 import { CreateChatDto } from './dto/create-chat.dto';
@@ -54,6 +61,50 @@ export const onlineIdsOf = (
   userId: string,
   { productStoreIds, serviceStoreIds }: UserStoreIds,
 ) => [userId, ...productStoreIds, ...serviceStoreIds];
+
+// The participant's conversations whose other side (a user's full name, or a
+// product or service store's name) or last message matches the search. A last
+// message the participant cleared isn't shown to them, so it isn't searched
+export const inboxSearch = (participantId: string, search: string) => {
+  const term = `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+  return Raw(
+    (participants) => {
+      // TypeORM passes "Alias.participants", quoted or not
+      const table = participants.replace(/"/g, '').split('.')[0];
+      const column = (name: string) => `"${table}"."${name}"`;
+      const own = column('participants');
+
+      return `${own} @> ARRAY[:inboxMe]::text[] AND (
+        EXISTS (
+          SELECT 1 FROM "user" u
+          WHERE u.id::text = ANY(${own}) AND u.id::text <> :inboxMe
+            AND concat_ws(' ', u."firstName", u."lastName") ILIKE :inboxTerm
+        )
+        OR EXISTS (
+          SELECT 1 FROM product_store ps
+          WHERE ps.id::text = ANY(${own}) AND ps.id::text <> :inboxMe
+            AND ps.name ILIKE :inboxTerm
+        )
+        OR EXISTS (
+          SELECT 1 FROM service_store ss
+          WHERE ss.id::text = ANY(${own}) AND ss.id::text <> :inboxMe
+            AND ss.name ILIKE :inboxTerm
+        )
+        OR EXISTS (
+          SELECT 1 FROM message m
+          WHERE m.id = ${column('lastMessageId')}
+            AND m.content ILIKE :inboxTerm
+            AND NOT (
+              ${column('clearedAt')} ? :inboxMe
+              AND m."createdAt" <= (${column('clearedAt')} ->> :inboxMe)::timestamptz
+            )
+        )
+      )`;
+    },
+    { inboxMe: participantId, inboxTerm: term },
+  );
+};
 
 @Injectable()
 export class ChatService {
@@ -343,8 +394,14 @@ export class ChatService {
     delete query['participants'];
     query.sort ??= 'desc-updatedAt';
 
+    // The shared search wants "field,term"; the inbox searches its own way
+    const search = query.search?.trim();
+    delete query.search;
+
     const result = await factory.getAll(this.conversationRepo, query, {
-      participants: ArrayContains([participantId]),
+      participants: search
+        ? inboxSearch(participantId, search)
+        : ArrayContains([participantId]),
     });
 
     const conversations = result.data as Conversation[];

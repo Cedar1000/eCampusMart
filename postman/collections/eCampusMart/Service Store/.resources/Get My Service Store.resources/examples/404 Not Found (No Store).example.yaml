@@ -1,0 +1,18 @@
+$kind: http-example
+request:
+  url: "{{URL}}/service-stores/my-store"
+  method: GET
+response:
+  statusCode: 404
+  statusText: Not Found
+  headers:
+    content-type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "You do not have a service store",
+        "error": "Not Found",
+        "statusCode": 404
+      }
+order: 2000

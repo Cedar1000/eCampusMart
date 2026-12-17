@@ -1,4 +1,8 @@
 $kind: http-request
+description: |-
+  Deletes your product store together with everything in it, in one database transaction: its products, their favourites and the store's product categories. Either all of it is deleted or none of it is, so there's no need to delete the products first. The photos and videos of the products, and the store's logo and banner, are then removed from Cloudinary.
+
+  **Errors:** 404 if the store doesn't exist, 403 if it isn't yours.
 url: "{{URL}}/product-stores/ccdfa759-a60f-4a00-8f06-7656779a0c62"
 method: DELETE
 body:

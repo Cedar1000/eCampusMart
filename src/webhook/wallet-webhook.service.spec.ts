@@ -31,9 +31,15 @@ const createDatabase = () => {
   const wallet = { balance: 0 };
 
   const updateBuilder = (entity: string) => {
-    const query = { params: {} as Record<string, unknown> };
+    const query = {
+      params: {} as Record<string, unknown>,
+      values: {} as Record<string, unknown>,
+    };
     const builder = {
-      set: () => builder,
+      set: (values: Record<string, unknown>) => {
+        query.values = values;
+        return builder;
+      },
       where: (_sql: string, params: Record<string, unknown>) => {
         Object.assign(query.params, params);
         return builder;
@@ -62,6 +68,10 @@ const createDatabase = () => {
         row.status = unpaid
           ? TransactionStatus.SUCCESS
           : TransactionStatus.FAILED;
+        // A raw '"beforeBalance"' value copies that column
+        if (typeof query.values.afterBalance === 'function') {
+          row.afterBalance = row.beforeBalance;
+        }
         return { affected: 1, raw: [] };
       },
     };
@@ -215,6 +225,18 @@ describe('WalletWebhookService', () => {
 
     expect(wallet.balance).toBe(0);
     expect(row.status).toBe(TransactionStatus.PENDING);
+  });
+
+  // Saved as pending with the balance it would have had if paid
+  it('shows no change in balance on a failed top-up', async () => {
+    const { row, wallet, service } = createDatabase();
+    Object.assign(row, { beforeBalance: 75388, afterBalance: 75488 });
+
+    await service.handle('charge.failed', paid);
+
+    expect(row.status).toBe(TransactionStatus.FAILED);
+    expect(row.afterBalance).toBe(75388);
+    expect(wallet.balance).toBe(0);
   });
 
   it('never marks a credited top-up failed', async () => {

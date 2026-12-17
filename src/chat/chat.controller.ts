@@ -20,6 +20,7 @@ import { ValidParticipantGuard } from './guards/valid-participant.guard';
 import { IncludeMessageListingsInterceptor } from './interceptors/include-message-listings.interceptor';
 import { CurrentUser } from 'src/auth/decorators/get-current-user.decorator';
 import { User } from 'src/auth/entities/user.entity';
+import { ConversationQueryDto } from './dto/conversation-query.dto';
 
 @Controller('chat')
 export class ChatController {
@@ -45,10 +46,10 @@ export class ChatController {
   @UseGuards(ValidParticipantGuard)
   findAllConversations(
     @Param('participantId', ParseUUIDPipe) participantId: string,
-    @Query() query: Partial<IQuery>,
+    @Query() query: ConversationQueryDto,
   ) {
     query.relations ??= 'lastMessage';
-    return this.chatService.findAllConversations(participantId, query);
+    return this.chatService.findAllConversations(participantId, { ...query });
   }
 
   // Messages in a conversation the current user (or one of their stores) is in

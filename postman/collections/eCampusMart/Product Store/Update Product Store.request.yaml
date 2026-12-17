@@ -1,6 +1,8 @@
 $kind: http-request
 description: |-
   Updates your product store. To set or change the delivery duration, send deliveryDuration and deliveryDurationUnit together. deliveryDurationUnit is "hours" or "days". In hours, deliveryDuration must be 24, 48 or 72. In days, it can be any whole number from 1 to 14. The change applies only to products added afterwards; existing products keep theirs. Stores created before delivery durations were added have null for both and need one set before products can be added.
+
+  **`address`** (optional): free text, such as "12 Moremi Road, UNILAG, Akoka". Spaces at either end are trimmed, and it can be at most 200 characters (400 "address must be at most 200 characters"). To clear it, send `null`, `""` or only spaces: it's saved as `null`. Leaving it out keeps the current one. Every store response returns it, `null` when there is none.
 url: "{{URL}}/product-stores/ccdfa759-a60f-4a00-8f06-7656779a0c62"
 method: PATCH
 body:
@@ -10,6 +12,7 @@ body:
         "categoryId": "3253bb0e-8c0a-4376-aaa5-f2482d3e0b76",
         "name": "Campus Electronics Store",
         "description": "A store selling phones, laptops, chargers, and other electronics.",
+        "address": "12 Moremi Road, UNILAG, Akoka", //optional, at most 200 characters. null or "" clears it
         "deliveryDuration": 3, //hours: 24, 48 or 72. days: any whole number from 1 to 14
         "deliveryDurationUnit": "days", //hours
         "logo": "https://cdn.example.com/service-stores/sweet-crumbs/logo.png",

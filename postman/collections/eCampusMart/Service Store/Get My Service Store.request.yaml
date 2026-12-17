@@ -1,0 +1,16 @@
+$kind: http-request
+description: |-
+  The signed-in user's service store, with the same `subscription` object as **Get Single Service Store** and `GET /auth/me`. A seller has at most one service store.
+
+  **Response** (200): `data` is the store, including `address` (`null` when not set) and `subscription`.
+
+  **Errors:**
+  - 404 "You do not have a service store" when the user has none. The app can show its "create a store" screen then.
+url: "{{URL}}/service-stores/my-store"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Get My Service Store.resources/examples
+order: 2500

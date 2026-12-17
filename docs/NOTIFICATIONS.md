@@ -169,6 +169,33 @@ A top-up was credited to the user's wallet. It's sent once per top-up.
 
 **Opens:** the wallet.
 
+### `wallet-withdrawal-success`
+
+A withdrawal to the user's bank account went through. Sent once, when Paystack confirms a transfer that wasn't already `success` when it started.
+
+| Field       | Meaning                          |
+| ----------- | -------------------------------- |
+| `reference` | The withdrawal's reference       |
+| `amount`    | The amount withdrawn, in naira   |
+
+**Example:** title "Withdrawal successful", body "₦5,000 was sent to your bank account".
+
+**Opens:** the withdrawal's transaction.
+
+### `wallet-withdrawal-failed`
+
+A withdrawal didn't reach the bank, or the bank sent it back after it had succeeded. The money is already back in the wallet, and the transaction's `status` is `failed`.
+
+| Field       | Meaning                                                   |
+| ----------- | --------------------------------------------------------- |
+| `reference` | The withdrawal's reference                                |
+| `amount`    | The amount returned to the wallet, in naira               |
+| `reversed`  | `true` when the bank returned it after a success          |
+
+**Example:** title "Withdrawal failed", body "₦5,000 couldn't be sent to your bank, so it's back in your wallet".
+
+**Opens:** the withdrawal's transaction.
+
 ### `transfer-received`
 
 Another user sent money to this user's wallet with `POST /wallet/transfer`. It's sent once per transfer, only after the money has moved.
@@ -220,10 +247,6 @@ Someone reviewed the user or the user's store: the other side of a completed ord
 **Opens:** the order `orderId`; for a service store review (`orderId` is `null`), the store's reviews.
 
 The same review is also saved as a `review-received` notification in `GET /notifications` (see [The Notifications screen](#the-notifications-screen)) and sent as the `notification` socket event when the user is connected.
-
-### Not sent yet
-
-**Withdrawals:** there's no withdrawal flow in the backend yet, so there's no withdrawal push.
 
 ## The Notifications screen
 

@@ -1,0 +1,26 @@
+$kind: http-example
+request:
+  url: "{{URL}}/wallet/withdraw"
+  method: POST
+  body:
+    type: json
+    content: |-
+      {
+          "amount": 5000,
+          "accountId": "0b6f1c1e-3a52-4c8e-9d1a-7e2f5b8c4d10",
+          "pin": "1234"
+      }
+response:
+  statusCode: 400
+  statusText: Bad Request
+  headers:
+    content-type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "message": "Insufficient wallet balance",
+        "error": "Bad Request",
+        "statusCode": 400
+      }
+order: 6000

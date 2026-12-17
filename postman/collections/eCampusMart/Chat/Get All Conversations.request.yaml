@@ -1,9 +1,24 @@
 $kind: http-request
+description: |-
+  The inbox of a participant: the signed-in user's id, or the id of one of their product or service stores. Newest activity first.
+
+  **Query** (all optional; anything else is a 400, such as "property foo should not exist"):
+  - `search`: up to 100 characters. Matches, ignoring case, the other participant's name (a user's full name, or a store's name) or the text of the last message. A last message the user has cleared isn't searched. `%` and `_` are matched as plain characters.
+  - `page`, `limit`: whole numbers from 1. Default page 1, 10 per page.
+  - `sort`: `desc-updatedAt` (default), `asc-updatedAt`, `desc-createdAt` or `asc-createdAt`.
+  - `relations`: only `lastMessage`, which is always included anyway.
+
+  Search results are paged like the rest of the list (`count`, `pages`, `nextPage`).
 url: "{{URL}}/chat/conversations/fa98a8f0-fc09-49c3-9cab-91e19b9dabc3"
 method: GET
 queryParams:
-  - key: categoryId
-    value: a682ec3d-f952-404f-8f1d-cbdd45b60697,f09eb871-ad67-4749-8398-6ddac3b21d16
+  - key: search
+    value: collins
+  - key: limit
+    value: "20"
+    disabled: true
+  - key: page
+    value: "1"
     disabled: true
 body:
   type: json

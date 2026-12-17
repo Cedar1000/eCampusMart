@@ -1,4 +1,8 @@
 $kind: http-request
+description: |-
+  **Balances:** `beforeBalance` and `afterBalance` are the wallet balance before and after the transaction moved money.
+  - A top-up (`fund`) that is `pending` or `failed` moved nothing, so `afterBalance` equals `beforeBalance`. When it succeeds, both are set to the real balances at the moment it was credited.
+  - A `withdraw` that is `pending` has already been taken from the wallet (`afterBalance` = `beforeBalance` − `amount`) while the bank transfer runs. If it then `failed` or was reversed, the money is back in the wallet and both show the balance after the refund.
 url: "{{URL}}/transactions/my-transactions"
 method: GET
 body:

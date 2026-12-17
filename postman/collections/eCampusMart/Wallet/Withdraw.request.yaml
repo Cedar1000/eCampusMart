@@ -1,0 +1,53 @@
+$kind: http-request
+description: |-
+  Sends money from the wallet to one of the user's bank accounts through Paystack. The amount is taken from the wallet straight away and the transaction is saved as `pending`; the bank transfer finishes later.
+
+  Needs a verified NIN (see **Verify NIN**): otherwise 403 "Verify your identity with your NIN before withdrawing."
+
+  **Body:**
+  - `amount`: naira, from 1,000 to 500,000, up to 2 decimal places.
+  - `accountId`: one of the user's bank accounts.
+  - `pin`: the 4-digit transaction PIN.
+
+  **Response** (200): `data: { reference, amount, accountName, transferStatus, requiresApproval }`. `transferStatus` is Paystack's status for the transfer when it started:
+
+  | transferStatus | What it means for the user | What the app shows |
+  | --- | --- | --- |
+  | `success` | Sent to the bank already. | Sent. |
+  | `pending`, `received` | Paystack has the transfer and is sending it. | On its way. |
+  | `otp` | `requiresApproval: true`. The transfer waits for approval with a code Paystack sends to the eCampusMart account owner, not to the user (see **Finalize Withdrawal**). | Awaiting approval. |
+
+  Treat any other value as on its way, and wait for the final outcome.
+
+  A transfer Paystack refuses never gets a 200, and the money goes straight back to the wallet:
+  - 502 "Paystack could not start this transfer" (Paystack answered `failed` or `rejected`).
+  - 400 with Paystack's own message, such as an invalid account.
+
+  One case keeps the money on hold: 502 "Withdrawal is pending Paystack confirmation (<reference>)" means Paystack didn't answer in time, and it may still send the money. The transaction stays `pending` until the final outcome arrives. Don't let the user retry: a second withdrawal would be a second payout.
+
+  **Final outcome** of a transfer that wasn't `success` at the start, or of a later reversal. Paystack tells the server, and the app learns it two ways:
+  - A push: `data.type` is `wallet-withdrawal-success` ("Withdrawal successful"), or `wallet-withdrawal-failed` ("Withdrawal failed", with `reversed: true` when the bank sent the money back after a success). Both carry `reference` and `amount` in naira.
+  - The transaction in `GET /transactions/my-transactions`, found by `reference`: `status` goes from `pending` to `success` or `failed`. A failed or reversed withdrawal is refunded to the wallet.
+
+  There's no socket event for withdrawals. Refresh the transaction or the wallet when the push arrives, or when the user opens it.
+
+  **Errors:**
+  - 400: amount out of range, "Transaction PIN is incorrect", "Create a transaction PIN first", "Insufficient wallet balance", or "Withdrawals currently support NGN only".
+  - 403: NIN not verified, or "Transaction PIN is locked. Try again in 30 minutes." after 5 wrong PINs (with `lockedUntil` and `remainingSeconds`).
+  - 404: "Bank account not found".
+url: "{{URL}}/wallet/withdraw"
+method: POST
+body:
+  type: json
+  content: |-
+    {
+        "amount": 5000, //naira, 1,000 to 500,000
+        "accountId": "0b6f1c1e-3a52-4c8e-9d1a-7e2f5b8c4d10",
+        "pin": "1234"
+    }
+auth:
+  type: bearer
+  credentials:
+    token: "{{jwt}}"
+examples: ./.resources/Withdraw.resources/examples
+order: 5000

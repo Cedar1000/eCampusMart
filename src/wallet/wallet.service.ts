@@ -699,10 +699,10 @@ export class WalletService {
         lock: { mode: 'pessimistic_write' },
       });
       if (!wallet) return;
-      const beforeBalance = Number(wallet.balance);
-      wallet.balance = beforeBalance + Number(transaction.amount);
+      wallet.balance = Number(wallet.balance) + Number(transaction.amount);
       transaction.status = TransactionStatus.FAILED;
-      transaction.beforeBalance = beforeBalance;
+      // The debit is given back, so overall this withdrawal moved nothing
+      transaction.beforeBalance = wallet.balance;
       transaction.afterBalance = wallet.balance;
       await manager.save([wallet, transaction]);
     });
@@ -797,8 +797,10 @@ export class WalletService {
           reference,
           description: TransactionDescription.FUND,
           currency,
+          // Nothing is credited until Paystack confirms the payment, so the
+          // balance doesn't move yet (creditWallet sets the real after)
           beforeBalance: wallet.balance,
-          afterBalance: +wallet.balance + payload.amount,
+          afterBalance: wallet.balance,
           expiresAt: new Date(Date.now() + 15 * 60 * 1000), // Expires in 15 mins
         }),
       );
