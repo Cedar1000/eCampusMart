@@ -4,6 +4,19 @@ description: |-
 
   **Response** (200): `data` is the store, including `address` (`null` when not set) and `subscription`.
 
+  **`subscription`**: the store's plan, the same on **Get Single Service Store** and on `serviceStore` in `GET /auth/me`.
+  - `status`:
+    - `trial`: in the free trial, or a plan whose first charge is still ahead (`isFreeTrial: true`).
+    - `active`: a paid plan is running.
+    - `canceled`: the seller cancelled the free month or the plan.
+    - `expired`: the free month or the plan ended without a payment.
+  - `plan`: `{ id, name, type }`, `type` being `monthly` or `yearly`. On `expired` and `canceled` it's the plan that ended, or `null` if the store only had the free month.
+  - `endsAt`: when the plan runs out or next renews. On `expired` and `canceled` it's when the plan ended, or when the free month ended (`null` for a free month cancelled early).
+  - `renews`: whether Paystack charges again at `endsAt`.
+  - `isOnExplore`: whether customers can see the store and its services now.
+
+  **Ending and renewing:** `endsAt` moves on only when Paystack actually charges a renewal. A plan or trial that reaches `endsAt` without a payment becomes `expired` a day later, at the latest. Its store leaves Explore, its Paystack subscription is stopped so the card isn't charged later, and it keeps `plan` and `endsAt`. A failed renewal charge pauses the plan straight away (status `expired`, off Explore) while Paystack retries the card; a successful retry makes it `active` again with a new `endsAt`.
+
   **Errors:**
   - 404 "You do not have a service store" when the user has none. The app can show its "create a store" screen then.
 url: "{{URL}}/service-stores/my-store"

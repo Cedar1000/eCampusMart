@@ -515,6 +515,27 @@ describe('WebhookService', () => {
     },
   );
 
+  // The expiry sweep stops the Paystack subscription of a plan it expired
+  it.each(['cancelled', 'complete'])(
+    'leaves an expired plan expired on subscription.disable (%s), without a notice',
+    async (status) => {
+      Object.assign(subscription, {
+        status: SubscriptionStatus.EXPIRED,
+        subscriptionCode: 'SUB_1',
+      });
+
+      await send('subscription.disable', {
+        subscription_code: 'SUB_1',
+        status,
+      });
+      await flush();
+
+      expect(subscription.status).toBe(SubscriptionStatus.EXPIRED);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(sendEmail).not.toHaveBeenCalled();
+    },
+  );
+
   it('keeps a plan the seller cancelled until its paid period ends', async () => {
     Object.assign(subscription, {
       status: SubscriptionStatus.NON_RENEWING,

@@ -10,6 +10,11 @@ import { ServiceStoreService } from './service-store.service';
 
 const DAY = 24 * 60 * 60 * 1000;
 
+const PLANS = [
+  { id: 'plan-1', name: 'Monthly', type: 'monthly' },
+  { id: 'plan-2', name: 'Yearly', type: 'yearly' },
+];
+
 describe('ServiceStoreService', () => {
   let service: ServiceStoreService;
   let storeRepo: {
@@ -59,10 +64,11 @@ describe('ServiceStoreService', () => {
         {
           provide: getRepositoryToken(SubscriptionPlan),
           useValue: {
-            find: jest.fn(() => [
-              { id: 'plan-1', name: 'Monthly', type: 'monthly' },
-              { id: 'plan-2', name: 'Yearly', type: 'yearly' },
-            ]),
+            find: jest.fn(() => PLANS),
+            findOne: jest.fn(
+              ({ where }: { where: { id: string } }) =>
+                PLANS.find((plan) => plan.id === where.id) ?? null,
+            ),
           },
         },
         { provide: ListingCleanupService, useValue: {} },
@@ -215,6 +221,54 @@ describe('ServiceStoreService', () => {
       );
     });
 
+    // The plan that ended, and when, so the app can say so
+    it('keeps the plan and end date once a plan expired', async () => {
+      const endedAt = new Date('2026-11-22T11:09:00.000Z');
+      subscriptionRepo.findOne.mockReturnValue({
+        planId: 'plan-2',
+        status: SubscriptionStatus.EXPIRED,
+        expiresAt: endedAt,
+      });
+
+      await expect(
+        statusOf({
+          createdAt: new Date(Date.now() - 400 * DAY),
+          hasActiveSubscription: false,
+        }),
+      ).resolves.toEqual(
+        expect.objectContaining({
+          status: 'expired',
+          isFreeTrial: false,
+          renews: false,
+          isOnExplore: false,
+          endsAt: endedAt,
+          plan: PLANS[1],
+        }),
+      );
+    });
+
+    it('keeps the plan and end date of a cancelled plan', async () => {
+      const endedAt = new Date('2026-12-01T09:00:00.000Z');
+      subscriptionRepo.findOne.mockReturnValue({
+        planId: 'plan-1',
+        status: SubscriptionStatus.CANCELLED,
+        expiresAt: endedAt,
+      });
+
+      await expect(
+        statusOf({
+          createdAt: new Date(Date.now() - 60 * DAY),
+          hasActiveSubscription: false,
+        }),
+      ).resolves.toEqual(
+        expect.objectContaining({
+          status: 'canceled',
+          endsAt: endedAt,
+          plan: PLANS[0],
+        }),
+      );
+    });
+
     it('is expired once the free month ran out', async () => {
       await expect(
         statusOf({
@@ -222,7 +276,13 @@ describe('ServiceStoreService', () => {
           hasActiveSubscription: false,
         }),
       ).resolves.toEqual(
-        expect.objectContaining({ status: 'expired', nextPlan: null }),
+        expect.objectContaining({
+          status: 'expired',
+          nextPlan: null,
+          plan: null,
+          // When the free month ended
+          endsAt: expect.any(Date) as Date,
+        }),
       );
     });
   });

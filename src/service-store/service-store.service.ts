@@ -175,14 +175,27 @@ export class ServiceStoreService {
     // A free trial cancelled before its end still counts as cancelled, not expired
     const cancelledTrial = store.trialCancelled && trialEndsAt > new Date();
 
+    // The plan that ended, and when, so the app can say so. Without one, the
+    // free month's end (none for a free month cancelled early)
+    const lastPlanType = lastPlan
+      ? await this.subscriptionPlanRepo.findOne({
+          where: { id: lastPlan.planId },
+          select: ['id', 'name', 'type'],
+        })
+      : null;
+
     return {
       status:
         cancelledTrial || lastPlan?.status === SubscriptionStatus.CANCELLED
           ? 'canceled'
           : 'expired',
       isFreeTrial: false,
-      plan: null,
-      endsAt: null,
+      plan: lastPlanType,
+      endsAt: lastPlan
+        ? lastPlan.expiresAt
+        : cancelledTrial
+          ? null
+          : trialEndsAt,
       renews: false,
       trialEndsAt,
       nextPlan: null,

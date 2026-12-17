@@ -592,6 +592,17 @@ export class SubscriptionWebhookService {
         return null;
       }
 
+      // A plan that already ended (the expiry sweep stops its Paystack
+      // subscription) stays expired, without a second notice
+      if (
+        subscription.status === SubscriptionStatus.EXPIRED &&
+        [SubscriptionStatus.CANCELLED, SubscriptionStatus.EXPIRED].includes(
+          status,
+        )
+      ) {
+        return null;
+      }
+
       // A plan the seller cancelled runs to the end of its paid period, but Paystack
       // sends subscription.disable as soon as it's cancelled
       if (

@@ -1,27 +1,27 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { isAxiosError } from 'axios';
 import { DataSource, LessThan } from 'typeorm';
 
 import { syncStoreVisibility } from 'src/service-store/store-visibility';
-import { fetchPaystackSubscription } from 'utils/paystack';
+import { disablePaystackSubscription } from 'utils/paystack';
 import { Subscription } from './entities/subscription.entity';
 import { SubscriptionStatus } from './enums/subscription-status.enum';
 
-// How long after its end an active plan waits for Paystack's renewal events
-// before the sweep asks Paystack itself
+// How long after its end an active plan or trial waits for Paystack's renewal
+// event before it's expired
 export const RENEWAL_GRACE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Ends paid plans whose period is over:
+ * Ends paid plans and trials whose period is over without a payment:
  * - Plans set not to renew (cancelled by the seller, or switched away from).
  *   Paystack has already stopped billing them, and may send nothing more.
- * - Active plans a day past their end that no renewal or failure event
- *   reached. Paystack is asked first: if it renewed the plan (its webhook
- *   was lost), the plan's end moves on to Paystack's next payment date;
- *   if the payment is being retried, the plan is paused like a failed renewal;
- *   otherwise it's expired.
- * Either way the store leaves Explore unless it has another plan.
+ * - Active plans and trials a day past their end that no renewal event
+ *   reached. A renewal only counts when Paystack sends it for a charge
+ *   (invoice.update, which starts a new period), so these are expired too,
+ *   never extended, and their Paystack subscription is stopped so the card
+ *   isn't charged later for a plan the app shows as ended.
+ * Either way the store leaves Explore unless it has another plan, and the
+ * expired row keeps its plan and end date.
  */
 @Injectable()
 export class SubscriptionExpirySweep {
@@ -33,7 +33,7 @@ export class SubscriptionExpirySweep {
   async sweep(now = new Date()) {
     try {
       await this.expireNonRenewing(now);
-      await this.settleOverdue(now);
+      await this.expireOverdue(now);
     } catch (error) {
       this.logger.error('Subscription expiry sweep failed', error as Error);
     }
@@ -49,103 +49,50 @@ export class SubscriptionExpirySweep {
     });
 
     for (const { id, storeId } of ended) {
-      await this.setStatus(
-        id,
-        storeId,
-        SubscriptionStatus.NON_RENEWING,
-        SubscriptionStatus.EXPIRED,
-      );
+      await this.expire(id, storeId, SubscriptionStatus.NON_RENEWING);
     }
 
     if (ended.length) this.logger.log(`Expired ${ended.length} plans`);
   }
 
-  private async settleOverdue(now: Date) {
+  private async expireOverdue(now: Date) {
     const overdue = await this.dataSource.manager.find(Subscription, {
       where: {
         status: SubscriptionStatus.ACTIVE,
         expiresAt: LessThan(new Date(now.getTime() - RENEWAL_GRACE_MS)),
       },
-      select: ['id', 'storeId', 'subscriptionCode'],
+      select: ['id', 'storeId', 'subscriptionCode', 'emailToken'],
     });
 
-    for (const { id, storeId, subscriptionCode } of overdue) {
-      try {
-        const answer = await this.askPaystack(subscriptionCode, now);
+    for (const { id, storeId, subscriptionCode, emailToken } of overdue) {
+      const expired = await this.expire(id, storeId, SubscriptionStatus.ACTIVE);
+      if (!expired) continue;
 
-        if (answer.renewedUntil) {
-          // Renewed on Paystack, but the event never reached us
-          await this.dataSource.manager.update(
-            Subscription,
-            { id, status: SubscriptionStatus.ACTIVE },
-            { expiresAt: answer.renewedUntil },
-          );
+      this.logger.log(`Plan ${id} ended without a renewal and was expired`);
+
+      if (subscriptionCode && emailToken) {
+        try {
+          await disablePaystackSubscription(subscriptionCode, emailToken);
+        } catch (error) {
+          // Already stopped on Paystack, or unreachable: logged to check by hand
           this.logger.warn(
-            `Plan ${id} was renewed on Paystack without an event; it now ends ${answer.renewedUntil.toISOString()}`,
+            `Couldn't stop Paystack subscription ${subscriptionCode} of expired plan ${id}: ${(error as Error).message}`,
           );
-          continue;
         }
-
-        await this.setStatus(
-          id,
-          storeId,
-          SubscriptionStatus.ACTIVE,
-          answer.retrying
-            ? SubscriptionStatus.INACTIVE
-            : SubscriptionStatus.EXPIRED,
-        );
-        this.logger.log(
-          `Plan ${id} ended without a renewal (${answer.retrying ? 'payment being retried' : 'expired'})`,
-        );
-      } catch (error) {
-        // Paystack couldn't be asked: try again next hour
-        this.logger.error(`Couldn't settle overdue plan ${id}`, error as Error);
       }
     }
   }
 
-  // What Paystack says about the plan. A plan it has no record of, or never
-  // got a code for, has nothing more coming
-  private async askPaystack(
-    code: string | null | undefined,
-    now: Date,
-  ): Promise<{ renewedUntil?: Date; retrying?: boolean }> {
-    if (!code) return {};
-
-    let subscription: Record<string, unknown>;
-    try {
-      subscription = await fetchPaystackSubscription(code);
-    } catch (error) {
-      if (isAxiosError(error) && error.response?.status === 404) return {};
-      throw error;
-    }
-
-    const text = (value: unknown) => (typeof value === 'string' ? value : '');
-    const status = text(subscription.status).toLowerCase();
-    const next = new Date(text(subscription.next_payment_date));
-
-    if (status === 'active' && !Number.isNaN(next.getTime()) && next > now) {
-      return { renewedUntil: next };
-    }
-
-    // Paystack's "attention": the last charge failed and is being retried
-    return { retrying: status === 'attention' };
-  }
-
-  private async setStatus(
-    id: string,
-    storeId: string,
-    from: SubscriptionStatus,
-    to: SubscriptionStatus,
-  ) {
-    await this.dataSource.transaction(async (manager) => {
-      // Only if nothing changed it meanwhile (a late webhook)
+  // Only if nothing changed the row meanwhile (a late webhook)
+  private async expire(id: string, storeId: string, from: SubscriptionStatus) {
+    return this.dataSource.transaction(async (manager) => {
       const { affected } = await manager.update(
         Subscription,
         { id, status: from },
-        { status: to },
+        { status: SubscriptionStatus.EXPIRED },
       );
       if (affected) await syncStoreVisibility(manager, storeId);
+      return !!affected;
     });
   }
 }

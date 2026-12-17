@@ -1,0 +1,54 @@
+$kind: http-example
+request:
+  url: "{{URL}}/service-stores/my-store"
+  method: GET
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    content-type: application/json; charset=utf-8
+  body:
+    type: json
+    content: |-
+      {
+        "status": "success",
+        "message": "Get One successful!",
+        "data": {
+          "id": "4f2c8099-4714-4a63-8a9f-fd3e187ca091",
+          "createdAt": "2026-10-05T09:04:10.235Z",
+          "updatedAt": "2026-12-15T10:12:41.118Z",
+          "ownerId": "fa98a8f0-fc09-49c3-9cab-91e19b9dabc3",
+          "categoryId": "5883829e-5e25-4577-8992-b3cdcb4cdbf5",
+          "campusId": "801b075c-10d6-42be-972e-2d83df5580fd",
+          "name": "Sweet Crumbs Bakery",
+          "address": "12 Moremi Road, UNILAG, Akoka",
+          "description": "Fresh cakes, pastries, bread, and custom celebration orders.",
+          "basePrice": "50000.00",
+          "logo": "https://cdn.example.com/service-stores/sweet-crumbs/logo.png",
+          "logoKey": "service-stores/sweet-crumbs/logo.png",
+          "banner": "https://cdn.example.com/service-stores/sweet-crumbs/banner.png",
+          "bannerKey": "service-stores/sweet-crumbs/banner.png",
+          "ratingsCount": 0,
+          "ratingsAverage": 0,
+          "servicesCount": 3,
+          "completedBookings": 0,
+          "hasActiveSubscription": false,
+          "hasFreeTrial": false,
+          "subscription": {
+            "status": "expired",
+            "isFreeTrial": false,
+            "plan": {
+              "id": "7c1d2e3f-4a5b-4c6d-8e7f-9a0b1c2d3e4f",
+              "name": "Yearly",
+              "type": "yearly"
+            },
+            "endsAt": "2026-11-22T11:09:00.000Z",
+            "renews": false,
+            "trialEndsAt": "2026-11-05T09:04:10.235Z",
+            "nextPlan": null,
+            "isOnExplore": false,
+            "canStartFreeTrial": false
+          }
+        }
+      }
+order: 1500

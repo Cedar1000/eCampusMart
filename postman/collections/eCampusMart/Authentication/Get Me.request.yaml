@@ -2,6 +2,8 @@ $kind: http-request
 description: |-
   The signed-in user, with their `wallet`, `productStore`, `serviceStore` and `kyc`.
 
+  `serviceStore.subscription` is described on **Get My Service Store** (Service Store folder).
+
   **`kyc`** (also on the user from login): `{ status, ninLastDigits, verifiedAt }`.
   - `status`: one of
     - `unverified`: never checked.
