@@ -816,11 +816,12 @@ export class SubscriptionWebhookService {
 
     const subscriptionCode = asString(invoiceSubscription.subscription_code);
 
-    const reference =
-      asString(asRecord(data.transaction).reference) ||
-      asString(data.invoice_code);
+    const chargeReference = asString(asRecord(data.transaction).reference);
+    const reference = chargeReference || asString(data.invoice_code);
 
-    return this.dataSource.transaction(async (manager) => {
+    let storeGone = null as Subscription | null;
+
+    const renewed = await this.dataSource.transaction(async (manager) => {
       const previous = await this.findSubscription(manager, {
         subscriptionCode,
         email: '',
@@ -837,6 +838,36 @@ export class SubscriptionWebhookService {
 
       // Paystack can deliver the same invoice more than once
       if (await manager.exists(Subscription, { where: { reference } })) {
+        return null;
+      }
+
+      // Paystack billed a store that has been deleted (its billing outlived the
+      // store): there is nothing to renew, so the charge is kept as a refund
+      if (
+        !(await manager.exists(ServiceStore, {
+          where: { id: previous.storeId },
+        }))
+      ) {
+        previous.status = SubscriptionStatus.CANCELLED;
+        await manager.save(previous);
+
+        storeGone = await manager.save(
+          manager.create(Subscription, {
+            userId: previous.userId,
+            planId: previous.planId,
+            storeId: previous.storeId,
+            paystackId: previous.paystackId,
+            amount: previous.amount,
+            subscriptionCode,
+            emailToken:
+              asString(invoiceSubscription.email_token) || previous.emailToken,
+            reference,
+            status: SubscriptionStatus.REFUNDING,
+            refundStatus: SubscriptionRefundStatus.PENDING,
+            expiresAt: new Date(),
+          }),
+        );
+
         return null;
       }
 
@@ -867,6 +898,53 @@ export class SubscriptionWebhookService {
 
       return renewed;
     });
+
+    if (storeGone)
+      await this.refundDeletedStoreRenewal(storeGone, chargeReference);
+
+    return renewed;
+  }
+
+  // No renewal email: the charge is given back and the billing stopped, so the
+  // owner isn't charged for the deleted store again
+  private async refundDeletedStoreRenewal(
+    subscription: Subscription,
+    chargeReference: string,
+  ) {
+    const { subscriptionCode, emailToken, storeId } = subscription;
+    console.error('Renewal charged for a deleted store, refunding', {
+      storeId,
+      reference: subscription.reference,
+    });
+
+    if (chargeReference) {
+      try {
+        await refundPaystackTransaction(chargeReference);
+      } catch (error) {
+        console.error(
+          'Deleted store renewal refund failed',
+          chargeReference,
+          error,
+        );
+      }
+    } else {
+      console.error(
+        'Deleted store renewal has no transaction reference, refund it by hand',
+        subscription.reference,
+      );
+    }
+
+    if (!subscriptionCode || !emailToken) return;
+
+    try {
+      await disablePaystackSubscription(subscriptionCode, emailToken);
+    } catch (error) {
+      console.error(
+        "Disabling a deleted store's Paystack subscription failed",
+        subscriptionCode,
+        error,
+      );
+    }
   }
 
   private async getRenewalExpiry(

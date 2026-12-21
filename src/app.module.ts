@@ -51,6 +51,7 @@ import { NotificationModule } from './notification/notification.module';
 import { ReviewModule } from './review/review.module';
 import { BankAccountModule } from './bank-account/bank-account.module';
 import { KycModule } from './kyc/kyc.module';
+import { AdminModule } from './admin/admin.module';
 
 @Module({
   imports: [
@@ -96,6 +97,7 @@ import { KycModule } from './kyc/kyc.module';
     ReviewModule,
     BankAccountModule,
     KycModule,
+    AdminModule,
   ],
   controllers: [AppController],
   providers: [AppService],
@@ -120,6 +122,8 @@ export class AppModule implements NestModule {
         { path: 'subscription/webhook', method: RequestMethod.POST },
         { path: 'webhook/paystack', method: RequestMethod.POST },
         { path: 'kyc/webhook', method: RequestMethod.POST },
+        // Staff tokens, checked by StaffAuthGuard; a user token must not work there
+        { path: 'admin/*splat', method: RequestMethod.ALL },
       )
       .forRoutes('*');
   }

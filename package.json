@@ -23,6 +23,7 @@
     "migration:run": "npm run build && typeorm migration:run -d dist/src/database/data-source.js",
     "migration:revert": "typeorm migration:revert -d dist/src/database/data-source.js",
     "push": "sh ./scripts/push.sh",
+    "staff:create": "ts-node -r tsconfig-paths/register scripts/create-staff.ts",
     "email:dev": "EMAIL_ASSETS_URL=/static email dev --dir src/emails --port 3030"
   },
   "dependencies": {

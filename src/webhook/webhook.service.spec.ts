@@ -6,13 +6,17 @@ import { DataSource } from 'typeorm';
 import sendEmail from 'utils/sendEmail';
 import {
   createPaystackSubscription,
+  disablePaystackSubscription,
   refundPaystackTransaction,
 } from 'utils/paystack';
 import { User } from 'src/auth/entities/user.entity';
 import { Service } from 'src/service/entities/service.entity';
 import { ServiceStore } from 'src/service-store/entities/service-store.entity';
 import { Subscription } from 'src/subscription/entities/subscription.entity';
-import { SubscriptionStatus } from 'src/subscription/enums/subscription-status.enum';
+import {
+  SubscriptionRefundStatus,
+  SubscriptionStatus,
+} from 'src/subscription/enums/subscription-status.enum';
 import { Transaction } from 'src/transaction/entities/transaction.entity';
 import { SubscriptionWebhookService } from './subscription-webhook.service';
 import { PushService } from 'src/notification/push.service';
@@ -457,6 +461,53 @@ describe('WebhookService', () => {
 
       expect(rows).toHaveLength(2);
       expect(rows[1].status).toBe(SubscriptionStatus.ACTIVE);
+    });
+
+    describe('when the store has been deleted', () => {
+      beforeEach(() => {
+        storeExists = false;
+        jest.mocked(refundPaystackTransaction).mockReset();
+        jest.mocked(disablePaystackSubscription).mockReset();
+      });
+
+      it('refunds the charge and stops the billing instead of renewing', async () => {
+        await send('invoice.update', renewal);
+
+        expect(subscription.status).toBe(SubscriptionStatus.CANCELLED);
+        expect(rows).toHaveLength(2);
+        expect(rows[1]).toMatchObject({
+          storeId: 'store-1',
+          reference: 'renewal-ref',
+          status: SubscriptionStatus.REFUNDING,
+          refundStatus: SubscriptionRefundStatus.PENDING,
+        });
+        expect(refundPaystackTransaction).toHaveBeenCalledWith('renewal-ref');
+        expect(disablePaystackSubscription).toHaveBeenCalledWith(
+          'SUB_1',
+          'token',
+        );
+        expect(manager.update).not.toHaveBeenCalledWith(
+          ServiceStore,
+          'store-1',
+          expect.anything(),
+        );
+      });
+
+      it('sends no renewal email or push', async () => {
+        await send('invoice.update', renewal);
+        await flush();
+
+        expect(sendEmail).not.toHaveBeenCalled();
+        expect(push.send).not.toHaveBeenCalled();
+      });
+
+      it('refunds only once when Paystack redelivers the invoice', async () => {
+        await send('invoice.update', renewal);
+        await send('invoice.update', renewal);
+
+        expect(rows).toHaveLength(2);
+        expect(refundPaystackTransaction).toHaveBeenCalledTimes(1);
+      });
     });
   });
 
