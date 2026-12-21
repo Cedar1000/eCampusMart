@@ -1,6 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { adminCors } from './admin/network/admin-cors';
+import { parseTrustProxy } from './admin/network/admin-network';
 
 const SHUTDOWN_TIMEOUT_MS = 5000;
 
@@ -20,9 +23,15 @@ const forceExitIfShutdownHangs = () => {
 };
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
   });
+
+  // The client's real address for request.ip, used by the admin IP allowlist
+  app.set('trust proxy', parseTrustProxy(process.env.TRUST_PROXY));
+
+  // Only /admin/* gets CORS headers, for the admin web app's origins
+  app.enableCors(adminCors().delegate);
 
   app.useGlobalPipes(
     new ValidationPipe({
