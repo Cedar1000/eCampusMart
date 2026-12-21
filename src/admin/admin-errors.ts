@@ -10,6 +10,7 @@ export type AdminErrorCode =
   | 'UNAUTHENTICATED'
   | 'STAFF_DISABLED'
   | 'ROLE_FORBIDDEN'
+  | 'IP_NOT_ALLOWED'
   | 'ALREADY_ENROLLED'
   | 'RATE_LIMITED';
 

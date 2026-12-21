@@ -131,6 +131,7 @@ export class AdminAuthService {
     }
 
     const stored = enrolling ? staff.pendingTotpSecret : staff.totpSecret;
+
     if (!stored || (!enrolling && !staff.twoFactorEnrolled)) {
       throw invalidCode(
         enrolling
