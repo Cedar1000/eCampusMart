@@ -22,9 +22,16 @@ import {
   pageOf,
   parseSort,
 } from '../admin-query';
-import { Staff } from '../entities/staff.entity';
 import { AdminSupportService } from './admin-support.service';
 import { CannedReply } from './canned-reply.entity';
+import { AdminAuditService } from '../audit/admin-audit.service';
+import type { AuditActor } from '../audit/admin-audit.service';
+
+const contentOf = (reply: CannedReply) => ({
+  title: reply.title,
+  body: reply.body,
+  tags: reply.tags ?? [],
+});
 
 export class ListCannedRepliesDto extends AdminListQueryDto {
   @IsOptional()
@@ -58,6 +65,7 @@ export class AdminCannedRepliesService {
     @InjectRepository(CannedReply)
     private readonly cannedRepo: Repository<CannedReply>,
     private readonly support: AdminSupportService,
+    private readonly audit: AdminAuditService,
   ) {}
 
   async list(dto: ListCannedRepliesDto) {
@@ -84,34 +92,73 @@ export class AdminCannedRepliesService {
     );
   }
 
-  async create(dto: CannedReplyDto, staff: Staff) {
-    const saved = await this.cannedRepo.save(
-      this.cannedRepo.create({
-        title: dto.title,
-        body: dto.body,
-        tags: dto.tags ?? [],
-        updatedById: staff.id,
-      }),
-    );
+  async create(dto: CannedReplyDto, actor: AuditActor) {
+    const saved = await this.cannedRepo.manager.transaction(async (manager) => {
+      const reply = await manager.save(
+        manager.create(CannedReply, {
+          title: dto.title,
+          body: dto.body,
+          tags: dto.tags ?? [],
+          updatedById: actor.staff.id,
+        }),
+      );
+      await this.audit.record(
+        actor,
+        {
+          action: 'canned_reply.create',
+          target: { type: 'canned_reply', id: reply.id, label: reply.title },
+          after: contentOf(reply),
+        },
+        manager,
+      );
+      return reply;
+    });
     return this.one(saved, 'Canned reply added');
   }
 
-  async update(id: string, dto: CannedReplyDto, staff: Staff) {
+  async update(id: string, dto: CannedReplyDto, actor: AuditActor) {
     const existing = await this.find(id);
-    const saved = await this.cannedRepo.save({
-      ...existing,
-      title: dto.title,
-      body: dto.body,
-      tags: dto.tags ?? existing.tags,
-      updatedById: staff.id,
+    const saved = await this.cannedRepo.manager.transaction(async (manager) => {
+      const reply = await manager.save(CannedReply, {
+        ...existing,
+        title: dto.title,
+        body: dto.body,
+        tags: dto.tags ?? existing.tags,
+        updatedById: actor.staff.id,
+      });
+      await this.audit.record(
+        actor,
+        {
+          action: 'canned_reply.update',
+          target: { type: 'canned_reply', id: reply.id, label: reply.title },
+          before: contentOf(existing),
+          after: contentOf(reply),
+        },
+        manager,
+      );
+      return reply;
     });
     return this.one(saved, 'Canned reply saved');
   }
 
-  async remove(id: string) {
-    await this.find(id);
-    await this.cannedRepo.delete({ id });
-    return { status: 'success', message: 'Canned reply deleted' };
+  // Returns the audit log entry's id, as the contract's Done response does
+  async remove(id: string, actor: AuditActor) {
+    const existing = await this.find(id);
+    const auditLogId = await this.cannedRepo.manager.transaction(
+      async (manager) => {
+        await manager.delete(CannedReply, { id });
+        return this.audit.record(
+          actor,
+          {
+            action: 'canned_reply.delete',
+            target: { type: 'canned_reply', id, label: existing.title },
+            before: contentOf(existing),
+          },
+          manager,
+        );
+      },
+    );
+    return { status: 'success', message: 'Canned reply deleted', auditLogId };
   }
 
   private async find(id: string) {

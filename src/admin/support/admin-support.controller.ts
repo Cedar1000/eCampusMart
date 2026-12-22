@@ -14,6 +14,8 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AdminValidationFilter } from '../admin-validation.filter';
+import { CurrentAuditActor } from '../audit/admin-audit.service';
+import type { AuditActor } from '../audit/admin-audit.service';
 import {
   CurrentStaff,
   StaffAuthGuard,
@@ -62,8 +64,9 @@ export class AdminSupportController {
   update(
     @Param('conversationId', ParseUUIDPipe) id: string,
     @Body() dto: UpdateSupportConversationDto,
+    @CurrentAuditActor() actor: AuditActor,
   ) {
-    return this.supportService.update(id, dto);
+    return this.supportService.update(id, dto, actor);
   }
 
   @Get('conversations/:conversationId/messages')
@@ -79,9 +82,9 @@ export class AdminSupportController {
   reply(
     @Param('conversationId', ParseUUIDPipe) id: string,
     @Body() dto: ReplyDto,
-    @CurrentStaff() staff: Staff,
+    @CurrentAuditActor() actor: AuditActor,
   ) {
-    return this.supportService.reply(id, dto, staff);
+    return this.supportService.reply(id, dto, actor);
   }
 
   @Get('canned-replies')
@@ -91,21 +94,27 @@ export class AdminSupportController {
 
   @Post('canned-replies')
   @HttpCode(HttpStatus.CREATED)
-  createCannedReply(@Body() dto: CannedReplyDto, @CurrentStaff() staff: Staff) {
-    return this.cannedRepliesService.create(dto, staff);
+  createCannedReply(
+    @Body() dto: CannedReplyDto,
+    @CurrentAuditActor() actor: AuditActor,
+  ) {
+    return this.cannedRepliesService.create(dto, actor);
   }
 
   @Patch('canned-replies/:cannedReplyId')
   updateCannedReply(
     @Param('cannedReplyId', ParseUUIDPipe) id: string,
     @Body() dto: CannedReplyDto,
-    @CurrentStaff() staff: Staff,
+    @CurrentAuditActor() actor: AuditActor,
   ) {
-    return this.cannedRepliesService.update(id, dto, staff);
+    return this.cannedRepliesService.update(id, dto, actor);
   }
 
   @Delete('canned-replies/:cannedReplyId')
-  removeCannedReply(@Param('cannedReplyId', ParseUUIDPipe) id: string) {
-    return this.cannedRepliesService.remove(id);
+  removeCannedReply(
+    @Param('cannedReplyId', ParseUUIDPipe) id: string,
+    @CurrentAuditActor() actor: AuditActor,
+  ) {
+    return this.cannedRepliesService.remove(id, actor);
   }
 }
