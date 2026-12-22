@@ -63,6 +63,8 @@ import {
   userSearch,
 } from '../users/admin-users.service';
 import { CannedReply } from './canned-reply.entity';
+import { AdminAuditService } from '../audit/admin-audit.service';
+import type { AuditActor } from '../audit/admin-audit.service';
 
 export class ListSupportConversationsDto extends AdminListQueryDto {
   @IsOptional()
@@ -170,6 +172,7 @@ export class AdminSupportService {
     private readonly account: SupportAccountService,
     private readonly refs: AdminRefsService,
     private readonly gateway: ChatGateway,
+    private readonly audit: AdminAuditService,
   ) {}
 
   async list(dto: ListSupportConversationsDto, staffId: string) {
@@ -233,8 +236,13 @@ export class AdminSupportService {
     return { status: 'success', message: 'OK', data: view };
   }
 
-  // Assign, tag or change status. Resolving sets resolvedAt; reopening clears it
-  async update(id: string, dto: UpdateSupportConversationDto) {
+  // Assign, tag or change status. Resolving sets resolvedAt; reopening clears
+  // it. Each real change is written to the audit log, with what it was before
+  async update(
+    id: string,
+    dto: UpdateSupportConversationDto,
+    actor: AuditActor,
+  ) {
     if (
       dto.status === undefined &&
       dto.tags === undefined &&
@@ -256,19 +264,54 @@ export class AdminSupportService {
       }
     }
 
+    const before: Record<string, unknown> = {};
     const changes: Partial<SupportConversation> = {};
-    if (dto.tags !== undefined) changes.tags = dto.tags;
-    if (dto.assigneeId !== undefined) changes.assigneeId = dto.assigneeId;
+    const sameTags =
+      dto.tags !== undefined &&
+      [...dto.tags].sort().join() === [...(support.tags ?? [])].sort().join();
+    if (dto.tags !== undefined && !sameTags) {
+      before.tags = support.tags ?? [];
+      changes.tags = dto.tags;
+    }
+    if (dto.assigneeId !== undefined && dto.assigneeId !== support.assigneeId) {
+      before.assigneeId = support.assigneeId;
+      changes.assigneeId = dto.assigneeId;
+    }
     if (dto.status !== undefined && dto.status !== support.status) {
+      before.status = support.status;
+      before.resolvedAt = support.resolvedAt;
       changes.status = dto.status;
       changes.resolvedAt =
         dto.status === SupportStatus.RESOLVED ? new Date() : null;
     }
 
     if (Object.keys(changes).length) {
-      await this.supportRepo.update(support.id, changes);
+      const label = await this.userLabel(support.userId);
+      await this.dataSource.transaction(async (manager) => {
+        await manager.update(SupportConversation, support.id, changes);
+        await this.audit.record(
+          actor,
+          {
+            action: 'support_conversation.update',
+            target: { type: 'support_conversation', id: support.id, label },
+            before,
+            after: { ...changes },
+          },
+          manager,
+        );
+      });
     }
     return this.get(id);
+  }
+
+  private async userLabel(userId: string) {
+    const user = await this.userRepo.findOne({
+      where: { id: userId },
+      select: ['id', 'firstName', 'lastName'],
+    });
+    return user
+      ? [user.firstName, user.lastName].filter(Boolean).join(' ')
+      : null;
   }
 
   // Newest first. nextBefore is the id to pass as `before` for older ones
@@ -316,7 +359,8 @@ export class AdminSupportService {
   // Support"; which staff member sent it is kept in support_reply. Replying
   // also marks the user's messages read and, if the conversation was open,
   // sets it to waiting on the user
-  async reply(id: string, dto: ReplyDto, staff: Staff) {
+  async reply(id: string, dto: ReplyDto, actor: AuditActor) {
+    const { staff } = actor;
     const support = await this.find(id);
     const supportId = await this.account.id();
 
@@ -349,11 +393,31 @@ export class AdminSupportService {
           cannedReplyId: dto.cannedReplyId ?? null,
         }),
       );
-      if (support.status === SupportStatus.OPEN) {
+      const waiting = support.status === SupportStatus.OPEN;
+      if (waiting) {
         await manager.update(SupportConversation, support.id, {
           status: SupportStatus.WAITING_ON_USER,
         });
       }
+      await this.audit.record(
+        actor,
+        {
+          action: 'support_conversation.reply',
+          target: {
+            type: 'support_conversation',
+            id: support.id,
+            label: await this.userLabel(support.userId),
+          },
+          before: waiting ? { status: support.status } : null,
+          after: {
+            messageId: message.id,
+            content: dto.content,
+            cannedReplyId: dto.cannedReplyId ?? null,
+            ...(waiting ? { status: SupportStatus.WAITING_ON_USER } : {}),
+          },
+        },
+        manager,
+      );
       return message;
     });
 

@@ -53,6 +53,9 @@ import { AdminCannedRepliesService } from './support/admin-canned-replies.servic
 import { AdminSupportController } from './support/admin-support.controller';
 import { AdminSupportService } from './support/admin-support.service';
 import { CannedReply } from './support/canned-reply.entity';
+import { AdminAuditLog } from './audit/admin-audit-log.entity';
+import { AdminAuditController } from './audit/admin-audit.controller';
+import { AdminAuditService } from './audit/admin-audit.service';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
 // /auth, and the app's user middleware is not applied to these routes (see AppModule)
@@ -79,6 +82,7 @@ import { CannedReply } from './support/canned-reply.entity';
       SupportConversation,
       SupportReply,
       CannedReply,
+      AdminAuditLog,
     ]),
     ProductModule,
     ServiceModule,
@@ -99,6 +103,7 @@ import { CannedReply } from './support/canned-reply.entity';
     AdminOrdersController,
     AdminTransactionsController,
     AdminSupportController,
+    AdminAuditController,
   ],
   providers: [
     AdminAuthService,
@@ -115,6 +120,7 @@ import { CannedReply } from './support/canned-reply.entity';
     AdminTransactionsService,
     AdminSupportService,
     AdminCannedRepliesService,
+    AdminAuditService,
   ],
 })
 export class AdminModule implements NestModule {
