@@ -9,11 +9,15 @@ import IPayload from '../interfaces/payload.Interface';
 import { NotFoundException } from '@nestjs/common';
 
 // `where` is merged into every where clause, for conditions the query string
-// can't express (e.g. ArrayContains on an array column)
+// can't express (e.g. ArrayContains on an array column).
+// `anyOf` adds OR conditions: each group is a list of alternatives, and a row
+// must match one alternative of every group. For searches whose term may hold
+// the "," and "-" that `search` splits on, such as emails or references
 export const getAll = async (
   Repo: any,
   query: Partial<IQuery>,
   where: Record<string, any> = {},
+  anyOf: Record<string, any>[][] = [],
 ) => {
   const payload: Partial<IPayload> = new APIFeatures(query)
     .filter()
@@ -28,13 +32,23 @@ export const getAll = async (
     ...where,
   }));
 
+  for (const group of anyOf) {
+    payload.where = payload.where.flatMap((clause) =>
+      group.map((alternative) => ({ ...clause, ...alternative })),
+    );
+  }
+
   const limit = query.limit ? +query.limit : 10;
 
   const page = query.page ? +query.page : 1;
 
-  const result = await Repo.find(payload);
+  // An empty group matches nothing. TypeORM reads `where: []` as no filter at
+  // all, so don't query
+  const matchesNothing = anyOf.some((group) => group.length === 0);
 
-  const count = await Repo.count(payload);
+  const result = matchesNothing ? [] : await Repo.find(payload);
+
+  const count = matchesNothing ? 0 : await Repo.count(payload);
 
   const pages = Math.ceil(count / +limit);
 

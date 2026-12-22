@@ -60,5 +60,6 @@ import { NotificationModule } from 'src/notification/notification.module';
     ProductProcessor,
     StoreProductFlagsFix,
   ],
+  exports: [ProductService],
 })
 export class ProductModule {}

@@ -1,25 +1,28 @@
 import {
-  Body,
-  Controller,
-  HttpCode,
-  HttpStatus,
-  Post,
   Req,
+  Body,
+  Post,
+  HttpCode,
   UseGuards,
+  HttpStatus,
+  Controller,
 } from '@nestjs/common';
+
 import type { Request } from 'express';
 import { StaffRole } from '../entities/staff.entity';
 import { AdminAuthService } from './admin-auth.service';
+
 import {
-  AdminSignInDto,
   ChallengeDto,
+  AdminSignInDto,
   VerifyTwoFactorDto,
 } from './dto/admin-auth.dto';
+
 import {
-  CurrentStaffSession,
-  StaffAuthGuard,
-  StaffPublic,
   StaffRoles,
+  StaffPublic,
+  StaffAuthGuard,
+  CurrentStaffSession,
 } from './staff-auth.guard';
 
 // Staff sign-in: password, then an authenticator code. See the Auth section of

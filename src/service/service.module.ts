@@ -41,5 +41,6 @@ import { ValidServiceOwnerGuard } from './guards/valid-service-owner.guard';
     ServiceViewService,
     ServiceFavouriteService,
   ],
+  exports: [ServiceService],
 })
 export class ServiceModule {}

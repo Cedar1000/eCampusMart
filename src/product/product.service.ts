@@ -259,8 +259,14 @@ export class ProductService {
       .exists({ where: { id: storeId, userId } });
   }
 
-  async findAll(query: IQuery) {
-    return await factory.getAll(this.productRepo, query);
+  // `where` and `anyOf` are passed to factory.getAll; the admin back office
+  // uses them for conditions the query string can't express
+  async findAll(
+    query: Partial<IQuery>,
+    where?: Record<string, unknown>,
+    anyOf?: Record<string, unknown>[][],
+  ) {
+    return await factory.getAll(this.productRepo, query, where, anyOf);
   }
 
   async findOne(id: string, query: IQuery) {

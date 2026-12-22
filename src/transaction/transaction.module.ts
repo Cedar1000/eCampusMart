@@ -10,5 +10,6 @@ import { WebhookModule } from 'src/webhook/webhook.module';
   imports: [TypeOrmModule.forFeature([Transaction, Wallet]), WebhookModule],
   controllers: [TransactionController],
   providers: [TransactionService],
+  exports: [TransactionService],
 })
 export class TransactionModule {}

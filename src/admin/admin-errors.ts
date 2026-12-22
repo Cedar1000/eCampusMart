@@ -11,12 +11,15 @@ export type AdminErrorCode =
   | 'STAFF_DISABLED'
   | 'ROLE_FORBIDDEN'
   | 'IP_NOT_ALLOWED'
+  | 'NOT_FOUND'
   | 'ALREADY_ENROLLED'
   | 'RATE_LIMITED';
 
 const ERROR_NAMES: Partial<Record<HttpStatus, string>> = {
+  [HttpStatus.BAD_REQUEST]: 'Bad Request',
   [HttpStatus.UNAUTHORIZED]: 'Unauthorized',
   [HttpStatus.FORBIDDEN]: 'Forbidden',
+  [HttpStatus.NOT_FOUND]: 'Not Found',
   [HttpStatus.CONFLICT]: 'Conflict',
   [HttpStatus.TOO_MANY_REQUESTS]: 'Too Many Requests',
 };
@@ -38,3 +41,6 @@ export class AdminError extends HttpException {
 
 export const unauthenticated = (message = 'Sign in to continue') =>
   new AdminError(HttpStatus.UNAUTHORIZED, 'UNAUTHENTICATED', message);
+
+export const notFound = (message = 'No resource with that ID') =>
+  new AdminError(HttpStatus.NOT_FOUND, 'NOT_FOUND', message);

@@ -27,6 +27,7 @@ import { MarkAsReadDto } from './dto/mark-as-read.dto';
 import { TypingDto } from './dto/typing.dto';
 import { RecordingDto } from './dto/recording.dto';
 import { Message, MessageStatus } from './entities/message.entity';
+import type { Offer } from 'src/offer/entities/offer.entity';
 
 interface ChatSocketData {
   userId?: string;
@@ -152,6 +153,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.connectedUserId(client),
     );
 
+    return this.deliver(saved);
+  }
+
+  // Sends a saved message to its receiver: live if they're connected (and
+  // tells the sender it was delivered), otherwise as a push. Returns the
+  // message as the receiver got it. Also used for support replies sent from
+  // the admin back office
+  async deliver(saved: Message & { offer?: Pick<Offer, 'amount'> }) {
     // The listing's summary, as GET messages gives it, and the sender's name
     // and photo, for the ack and the receiver
     const [[withListings], sender] = await Promise.all([
@@ -242,6 +251,21 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     await this.emitToUser(receiverId, 'mark-all-as-read', { conversationId });
 
     await this.chatService.markAsRead(markAsReadDto);
+  }
+
+  // Marks what `readerId` received in the conversation as read, and tells the
+  // other participant, as the mark-all-as-read event does. For support
+  // conversations read in the admin back office
+  async markReadFor(conversationId: string, readerId: string, otherId: string) {
+    const read = await this.chatService.markAsRead({
+      conversationId,
+      senderId: readerId,
+      receiverId: otherId,
+    });
+    if (read.length) {
+      await this.emitToUser(otherId, 'mark-all-as-read', { conversationId });
+    }
+    return read;
   }
 
   private connectedUserId(client: ChatSocket) {

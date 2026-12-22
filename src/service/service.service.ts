@@ -65,8 +65,14 @@ export class ServiceService {
     return data;
   }
 
-  async findAll(query: Partial<IQuery>) {
-    return await factory.getAll(this.serviceRepo, query);
+  // `where` and `anyOf` are passed to factory.getAll; the admin back office
+  // uses them for conditions the query string can't express
+  async findAll(
+    query: Partial<IQuery>,
+    where?: Record<string, unknown>,
+    anyOf?: Record<string, unknown>[][],
+  ) {
+    return await factory.getAll(this.serviceRepo, query, where, anyOf);
   }
 
   // Buyers see listed, active services; sellers see all of their own, by owner or store

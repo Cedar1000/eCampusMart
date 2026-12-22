@@ -13,8 +13,14 @@ export class TransactionService {
     private readonly transactionRepo: Repository<Transaction>,
   ) {}
 
-  async findAll(query: Partial<IQuery>) {
-    return await factory.getAll(this.transactionRepo, query);
+  // `where` and `anyOf` are passed to factory.getAll; the admin back office
+  // uses them for conditions the query string can't express
+  async findAll(
+    query: Partial<IQuery>,
+    where?: Record<string, unknown>,
+    anyOf?: Record<string, unknown>[][],
+  ) {
+    return await factory.getAll(this.transactionRepo, query, where, anyOf);
   }
 
   async findOne(id: string, query: Partial<IQuery>) {

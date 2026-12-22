@@ -11,6 +11,10 @@ Base URL in development: `http://localhost:3000` (Socket.IO on `ws://localhost:3
 
 Newest first. Each entry says what changed for the app.
 
+**22 Dec 2026**
+
+- **Contact support.** `POST /support/conversation` opens the user's chat with the official eCampusMart Support account, or returns the one they have. Send messages there as usual, with `receiverId` set to the `support.id` it returns. Opened from an order or a transaction, send its id so support staff see it. See [Contact support](#contact-support).
+
 **17 Dec 2026**
 
 - **Searching the inbox.** `GET /chat/conversations/:participantId?search=collins` matches the other participant's name or the last message's text, paged like the rest of the list. Before, any `search` answered `500`.
@@ -55,6 +59,7 @@ Newest first. Each entry says what changed for the app.
 - [Data shapes](#data-shapes)
 - [Errors](#errors)
 - [Typical flows](#typical-flows)
+- [Contact support](#contact-support)
 
 ---
 
@@ -1190,3 +1195,59 @@ const message = await socket.timeout(10_000).emitWithAck('new-message', payload)
 Send the first `new-message` **without** `conversationId` and with the listing's id (`productId`, `serviceId` or `housingId`). Use the `conversationId` from the acknowledgement for everything after that.
 
 For a store listing, set `receiverId` to the **store's id**, not the owner's user id, so the message lands in the store's inbox.
+
+---
+
+## Contact support
+
+Users reach eCampusMart staff through a normal chat with the official **eCampusMart Support** account. Everything in this document works the same for it: send with `new-message`, load with `GET …/messages`, and get replies as `new-message` events or `chat-message` pushes.
+
+### Open the support chat
+
+```
+POST /support/conversation
+```
+
+Opens the logged-in user's chat with Support, or returns the one they already have: a user has one support chat. Call it when the user taps **Contact support**, then show the conversation.
+
+**Body:** every field is optional. Send what the user opened support from, so staff can see it straight away.
+
+| Field           | Type   | Notes                                                                 |
+| --------------- | ------ | --------------------------------------------------------------------- |
+| `orderId`       | UUID   | An order the user is the buyer or seller of.                          |
+| `transactionId` | UUID   | A transaction in the user's own wallet.                               |
+| `screen`        | string | Where in the app, such as `failed-transaction`, `order-details` or `profile`: lowercase letters, numbers and dashes, up to 50 characters. |
+
+Opening it again from somewhere else replaces what was sent before. An empty body (`{}`) keeps it.
+
+**Response `200`**
+
+```json
+{
+  "status": "success",
+  "message": "Support chat open",
+  "data": {
+    "conversationId": "0b2ff029-745f-4c0b-a0f4-040d0870e744",
+    "support": {
+      "id": "7c1e4b2a-9d3f-4e8a-b6c5-1f2e3d4c5b6a",
+      "name": "eCampusMart Support",
+      "photo": null
+    },
+    "status": "open"
+  }
+}
+```
+
+- **Sending:** emit `new-message` with `conversationId`, `senderId` set to the user's id and `receiverId` set to `support.id`.
+- **Replies** come from `support.id` with `senderType: "user"`. The `sender` on the event and the push's title is "eCampusMart Support". Staff names are never shown.
+- **`status`** is staff's: `open`, `waiting_on_user` (staff replied and are waiting for the user) or `resolved`. A new message from the user always sets it back to `open`.
+- **In the conversation list** the support chat shows like any other, with `recipient.name` "eCampusMart Support".
+
+**Errors**
+
+| Status | When |
+| ------ | ---- |
+| `400`  | An id isn't a UUID, `screen` has other characters, or an unknown field is sent. |
+| `403`  | The order or transaction isn't the user's. |
+| `404`  | The order or transaction doesn't exist. |
+

@@ -48,5 +48,6 @@ import { NotificationModule } from 'src/notification/notification.module';
     HousingFavouriteService,
     HousingProcessor,
   ],
+  exports: [HousingService],
 })
 export class HousingModule {}

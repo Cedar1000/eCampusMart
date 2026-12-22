@@ -12,13 +12,110 @@ import { StaffAuthGuard } from './auth/staff-auth.guard';
 import { StaffSession } from './entities/staff-session.entity';
 import { Staff } from './entities/staff.entity';
 import { IpAllowlistMiddleware } from './network/ip-allowlist.middleware';
+import { AdminRefsService } from './admin-refs.service';
+import { AdminListingsController } from './listings/admin-listings.controller';
+import { AdminListingsService } from './listings/admin-listings.service';
+import { AdminHousingService } from './housing/admin-housing.service';
+import { AdminProductsService } from './products/admin-products.service';
+import { AdminServicesService } from './services/admin-services.service';
+import { AdminOrdersController } from './orders/admin-orders.controller';
+import { AdminOrdersService } from './orders/admin-orders.service';
+import { AdminSearchController } from './search/admin-search.controller';
+import { AdminSearchService } from './search/admin-search.service';
+import { AdminStoresController } from './stores/admin-stores.controller';
+import { AdminStoresService } from './stores/admin-stores.service';
+import { AdminTransactionsController } from './transactions/admin-transactions.controller';
+import { AdminTransactionsService } from './transactions/admin-transactions.service';
+import { AdminUsersController } from './users/admin-users.controller';
+import { AdminUsersService } from './users/admin-users.service';
+import { User } from 'src/auth/entities/user.entity';
+import { Campus } from 'src/campus/entities/campus.entity';
+import { HousingModule } from 'src/housing/housing.module';
+import { Order } from 'src/order/entities/order.entity';
+import { Product } from 'src/product/entities/product.entity';
+import { ProductModule } from 'src/product/product.module';
+import { ProductStore } from 'src/product-store/entities/product-store.entity';
+import { ProductStoreModule } from 'src/product-store/product-store.module';
+import { Service } from 'src/service/entities/service.entity';
+import { ServiceModule } from 'src/service/service.module';
+import { ServiceStore } from 'src/service-store/entities/service-store.entity';
+import { ServiceStoreModule } from 'src/service-store/service-store.module';
+import { SubscriptionPlan } from 'src/subscription-plan/entities/subscription-plan.entity';
+import { Subscription } from 'src/subscription/entities/subscription.entity';
+import { TransactionModule } from 'src/transaction/transaction.module';
+import { Wallet } from 'src/wallet/entities/wallet.entity';
+import { ChatModule } from 'src/chat/chat.module';
+import { Message } from 'src/chat/entities/message.entity';
+import { SupportConversation } from 'src/support/entities/support-conversation.entity';
+import { SupportReply } from 'src/support/entities/support-reply.entity';
+import { SupportModule } from 'src/support/support.module';
+import { AdminCannedRepliesService } from './support/admin-canned-replies.service';
+import { AdminSupportController } from './support/admin-support.controller';
+import { AdminSupportService } from './support/admin-support.service';
+import { CannedReply } from './support/canned-reply.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
 // /auth, and the app's user middleware is not applied to these routes (see AppModule)
+//
+// The resource lists (users, stores, listings, orders, transactions) and search
+// reuse the app's own services where they aren't limited to the caller, and
+// turn rows into the contract's summaries
 @Module({
-  imports: [TypeOrmModule.forFeature([Staff, StaffSession])],
-  controllers: [AdminAuthController, AdminController],
-  providers: [AdminAuthService, StaffAuthGuard],
+  imports: [
+    TypeOrmModule.forFeature([
+      Staff,
+      StaffSession,
+      User,
+      Campus,
+      Order,
+      Product,
+      Service,
+      ProductStore,
+      ServiceStore,
+      Subscription,
+      SubscriptionPlan,
+      Wallet,
+      Message,
+      SupportConversation,
+      SupportReply,
+      CannedReply,
+    ]),
+    ProductModule,
+    ServiceModule,
+    HousingModule,
+    ProductStoreModule,
+    ServiceStoreModule,
+    TransactionModule,
+    ChatModule,
+    SupportModule,
+  ],
+  controllers: [
+    AdminAuthController,
+    AdminController,
+    AdminSearchController,
+    AdminUsersController,
+    AdminStoresController,
+    AdminListingsController,
+    AdminOrdersController,
+    AdminTransactionsController,
+    AdminSupportController,
+  ],
+  providers: [
+    AdminAuthService,
+    StaffAuthGuard,
+    AdminRefsService,
+    AdminSearchService,
+    AdminUsersService,
+    AdminStoresService,
+    AdminProductsService,
+    AdminServicesService,
+    AdminHousingService,
+    AdminListingsService,
+    AdminOrdersService,
+    AdminTransactionsService,
+    AdminSupportService,
+    AdminCannedRepliesService,
+  ],
 })
 export class AdminModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

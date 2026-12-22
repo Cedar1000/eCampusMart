@@ -7,6 +7,9 @@ export enum UserRole {
   USER = 'user',
   ADMIN = 'admin',
   SUPER_ADMIN = 'super-admin',
+  // The official Support account users chat with. It can't sign in: staff
+  // reply as it from the admin back office (src/support)
+  SUPPORT = 'support',
 }
 
 // One NIN can be verified on one account only

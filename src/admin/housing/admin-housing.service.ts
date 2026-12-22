@@ -1,0 +1,59 @@
+import { Injectable } from '@nestjs/common';
+import { Housing } from 'src/housing/entities/housing.entity';
+import { HousingService } from 'src/housing/housing.service';
+import { defined, factorySort, nairaToKobo } from '../admin-query';
+import {
+  coverOf,
+  ListingPage,
+  ListingQuery,
+  ListingSortKey,
+  ListingSource,
+  listingAnyOf,
+} from '../listings/admin-listing';
+
+const COLUMNS: Record<ListingSortKey, string> = {
+  createdAt: 'createdAt',
+  priceKobo: 'price',
+  title: 'title',
+};
+
+// Housing for /admin/listings, through the app's HousingService.findAll
+@Injectable()
+export class AdminHousingService implements ListingSource {
+  readonly kind = 'housing' as const;
+
+  constructor(private readonly housingService: HousingService) {}
+
+  async find(query: ListingQuery): Promise<ListingPage> {
+    // Housing has no store, so a store filter matches none
+    const nothing = query.nothing || !!query.storeId;
+
+    const result = await this.housingService.findAll(
+      {
+        page: String(query.page),
+        limit: String(query.limit),
+        sort: factorySort(COLUMNS[query.sort.key], query.sort.descending),
+        relations: 'images',
+      },
+      defined({ campusId: query.campusId, userId: query.userId }),
+      listingAnyOf(COLUMNS.title, { ...query, nothing }),
+    );
+
+    return {
+      count: result.count as number,
+      rows: (result.data as Housing[]).map((housing) => ({
+        kind: this.kind,
+        id: housing.id,
+        title: housing.title,
+        priceKobo: nairaToKobo(housing.price),
+        priceUnit: housing.pricePeriod ?? null,
+        status: housing.status,
+        userId: housing.userId,
+        storeId: null,
+        campusId: housing.campusId,
+        coverImage: coverOf(housing.images),
+        createdAt: housing.createdAt,
+      })),
+    };
+  }
+}

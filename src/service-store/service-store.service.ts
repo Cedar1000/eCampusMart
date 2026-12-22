@@ -49,6 +49,15 @@ export class ServiceStoreService {
     });
   }
 
+  // Every store, with or without a plan, for the admin back office
+  async findAll(
+    query: Partial<IQuery>,
+    where?: Record<string, unknown>,
+    anyOf?: Record<string, unknown>[][],
+  ) {
+    return await factory.getAll(this.serviceStoreRepo, query, where, anyOf);
+  }
+
   // Buyers only see stores on Explore; sellers always see their own
   async findAllServiceStores(
     query: Partial<IQuery> & {
