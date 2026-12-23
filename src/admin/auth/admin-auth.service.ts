@@ -19,6 +19,7 @@ import {
   matchTotp,
   otpauthUri,
 } from './totp';
+import { hashInviteToken } from '../staff/staff-invite';
 
 // Wrong passwords and wrong codes together: after this many, the account waits
 export const MAX_FAILED_ATTEMPTS = 5;
@@ -30,6 +31,8 @@ const DUMMY_HASH = bcrypt.hashSync('not-a-real-password', 12);
 
 const SECRET_COLUMNS = [
   'passwordHash',
+  'inviteTokenHash',
+  'inviteExpiresAt',
   'totpSecret',
   'pendingTotpSecret',
   'lastTotpStep',
@@ -78,7 +81,12 @@ export class AdminAuthService {
 
     await this.assertNotLocked(staff);
 
-    if (!(await bcrypt.compare(password, staff.passwordHash))) {
+    // An invited staff member who hasn't set a password yet can't sign in
+    const matches = await bcrypt.compare(
+      password,
+      staff.passwordHash ?? DUMMY_HASH,
+    );
+    if (!staff.passwordHash || !matches) {
       await this.recordFailure(staff.id);
       throw invalidCredentials();
     }
@@ -90,6 +98,32 @@ export class AdminAuthService {
       staff.id,
       staff.twoFactorEnrolled ? 'verify_totp' : 'enrol_totp',
     );
+  }
+
+  // The invite email's link: sets the first password, once. Two-factor is
+  // set up at the first sign-in after this
+  async setPassword(token: string, password: string) {
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // One statement, so the same link can't be used twice at once
+    const result = await this.staffRepo
+      .createQueryBuilder()
+      .update(Staff)
+      .set({ passwordHash, inviteTokenHash: null, inviteExpiresAt: null })
+      .where('"inviteTokenHash" = :tokenHash', {
+        tokenHash: hashInviteToken(token),
+      })
+      .andWhere('"inviteExpiresAt" > :now', { now: new Date() })
+      .andWhere('status = :status', { status: StaffStatus.INVITED })
+      .execute();
+
+    if (!result.affected) {
+      throw new AdminError(
+        HttpStatus.BAD_REQUEST,
+        'INVALID_STATE',
+        'This invite link has expired or was already used',
+      );
+    }
   }
 
   // First sign-in, or after a reset: a new secret to scan. It only replaces the

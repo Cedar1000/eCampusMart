@@ -15,6 +15,7 @@ import { AdminAuthService } from './admin-auth.service';
 import {
   ChallengeDto,
   AdminSignInDto,
+  SetPasswordDto,
   VerifyTwoFactorDto,
 } from './dto/admin-auth.dto';
 
@@ -41,6 +42,19 @@ export class AdminAuthController {
       status: 'success',
       message: 'Enter the code from your authenticator app',
       data: await this.adminAuthService.signIn(email, password),
+    };
+  }
+
+  // Not in the contract yet: the page the invite email links to calls it
+  @Post('set-password')
+  @StaffPublic()
+  @HttpCode(HttpStatus.OK)
+  async setPassword(@Body() { token, password }: SetPasswordDto) {
+    await this.adminAuthService.setPassword(token, password);
+
+    return {
+      status: 'success',
+      message: 'Password set. Sign in to set up two-factor',
     };
   }
 
