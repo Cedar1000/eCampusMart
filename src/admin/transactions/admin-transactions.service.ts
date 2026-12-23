@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { notFound } from '../admin-errors';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
-import { In } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { BankAccount } from 'src/bank-account/entities/bank-account.entity';
 import {
   Transaction,
   TransactionDescription,
@@ -111,7 +114,82 @@ export class AdminTransactionsService {
   constructor(
     private readonly transactionService: TransactionService,
     private readonly refs: AdminRefsService,
+    @InjectRepository(Transaction)
+    private readonly transactionRepo: Repository<Transaction>,
+    @InjectRepository(BankAccount)
+    private readonly bankAccountRepo: Repository<BankAccount>,
   ) {}
+
+  // The customer 360 for one transaction (getTransaction)
+  async get(id: string) {
+    const transaction = await this.transactionRepo
+      .createQueryBuilder('transaction')
+      .addSelect('transaction.transferCode')
+      .where('transaction.id = :id', { id })
+      .getOne();
+    if (!transaction) throw notFound('No transaction with that ID');
+
+    const withdrawal =
+      transaction.description === TransactionDescription.WITHDRAW;
+    const [[summary], bankAccount] = await Promise.all([
+      this.summaries([transaction]),
+      withdrawal ? this.bankAccountOf(transaction) : null,
+    ]);
+    const kobo = (value: number | null | undefined) =>
+      value === null || value === undefined ? null : Math.round(Number(value));
+
+    return {
+      status: 'success',
+      message: 'OK',
+      data: {
+        ...summary,
+        walletId: transaction.walletId,
+        currency: transaction.currency,
+        // Wallet balances and amounts are stored in kobo
+        beforeBalanceKobo: kobo(transaction.beforeBalance),
+        afterBalanceKobo: kobo(transaction.afterBalance),
+        counterpartyId: transaction.counterpartyId ?? null,
+        transferCode: transaction.transferCode ?? null,
+        paystackDashboardUrl: null,
+        bankAccount,
+        // Only the transfer that was started is stored, not each try, so a
+        // withdrawal shows one attempt with its current status
+        payoutAttempts: withdrawal
+          ? [
+              {
+                at: transaction.createdAt,
+                transferStatus: transferStatusOf(transaction),
+                message: null,
+              },
+            ]
+          : [],
+        // Wallet adjustments arrive with admin issue #17
+        relatedAdjustmentId: null,
+      },
+    };
+  }
+
+  // A withdrawal doesn't store which bank account it went to, only the
+  // account name. It's shown when exactly one of the wallet's accounts has
+  // that name, so a guess is never shown as fact
+  private async bankAccountOf(transaction: Transaction) {
+    if (!transaction.counterpartyName) return null;
+    const accounts = await this.bankAccountRepo.find({
+      where: {
+        walletId: transaction.walletId,
+        accountName: transaction.counterpartyName,
+      },
+      select: ['bankName', 'accountNumber', 'accountName'],
+      take: 2,
+    });
+    if (accounts.length !== 1) return null;
+    const [account] = accounts;
+    return {
+      bankName: account.bankName,
+      accountNumberLast4: account.accountNumber.slice(-4),
+      accountName: account.accountName,
+    };
+  }
 
   async list(dto: ListTransactionsDto) {
     const { page, limit } = pageOf(dto);

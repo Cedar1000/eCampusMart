@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { notFound } from '../admin-errors';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Transform } from 'class-transformer';
 import {
@@ -10,7 +11,10 @@ import {
   IsUUID,
 } from 'class-validator';
 import { In, IsNull, Not, Repository } from 'typeorm';
+import { Order } from 'src/order/entities/order.entity';
+import { ProductCategory } from 'src/product-category/entities/product-category.entity';
 import { Product } from 'src/product/entities/product.entity';
+import { ServiceCategory } from 'src/service-category/entities/service-category.entity';
 import { ProductStore } from 'src/product-store/entities/product-store.entity';
 import { ProductStoreService } from 'src/product-store/product-store.service';
 import { Service } from 'src/service/entities/service.entity';
@@ -119,6 +123,15 @@ export const storeSearch = (
   return [{ name: containing(text) }, ...byId];
 };
 
+// The path of GET /admin/stores/{kind}/{storeId}
+export class StoreParamsDto {
+  @IsIn(STORE_KINDS)
+  kind!: StoreKind;
+
+  @IsUUID()
+  storeId!: string;
+}
+
 type Tagged =
   | { kind: 'product'; store: ProductStore }
   | { kind: 'service'; store: ServiceStore };
@@ -144,7 +157,87 @@ export class AdminStoresService {
     private readonly productRepo: Repository<Product>,
     @InjectRepository(Service)
     private readonly serviceRepo: Repository<Service>,
+    @InjectRepository(ProductStore)
+    private readonly productStoreRepo: Repository<ProductStore>,
+    @InjectRepository(ProductCategory)
+    private readonly productCategoryRepo: Repository<ProductCategory>,
+    @InjectRepository(ServiceCategory)
+    private readonly serviceCategoryRepo: Repository<ServiceCategory>,
+    @InjectRepository(Order) private readonly orderRepo: Repository<Order>,
   ) {}
+
+  // The customer 360 for one store (getStore)
+  async get(kind: StoreKind, id: string) {
+    const store =
+      kind === 'product'
+        ? await this.productStoreRepo.findOneBy({ id })
+        : await this.serviceStoreRepo.findOneBy({ id });
+    if (!store) throw notFound(`No ${kind} store with that ID`);
+
+    const [[summary], category, history, orders] = await Promise.all([
+      this.summaries([{ kind, store } as Tagged]),
+      store.categoryId
+        ? (kind === 'product'
+            ? this.productCategoryRepo
+            : this.serviceCategoryRepo
+          ).findOne({ where: { id: store.categoryId }, select: ['name'] })
+        : null,
+      kind === 'service' ? this.subscriptionHistory(id) : [],
+      // Orders are for products: a service store's bookings happen in chat
+      kind === 'product' ? this.orderRepo.countBy({ storeId: id }) : 0,
+    ]);
+
+    return {
+      status: 'success',
+      message: 'OK',
+      data: {
+        ...summary,
+        description: store.description ?? null,
+        address: store.address ?? null,
+        banner: store.banner ?? null,
+        category: category?.name ?? null,
+        ratingsCount: store.ratingsCount ?? 0,
+        // Closing a store arrives with admin issue #15
+        closed: null,
+        subscriptionHistory: history,
+        // Reports arrive with admin issue #18
+        counts: { orders, reportsAgainst: 0 },
+      },
+    };
+  }
+
+  // Every plan the store has had, newest first
+  private async subscriptionHistory(
+    storeId: string,
+  ): Promise<StoreSubscriptionView[]> {
+    const rows = await this.subscriptionRepo.find({
+      where: { storeId },
+      order: { createdAt: 'DESC' },
+    });
+    const planIds = [...new Set(rows.map((row) => row.planId))];
+    const plans = new Map(
+      (planIds.length
+        ? await this.planRepo.find({
+            where: { id: In(planIds) },
+            select: ['id', 'name', 'type'],
+          })
+        : []
+      ).map((plan) => [plan.id, plan]),
+    );
+    const now = new Date();
+    return rows.map((row) => {
+      const plan = plans.get(row.planId);
+      return {
+        id: row.id,
+        status: row.status,
+        isTrial: isRunningTrial(row, now),
+        isGranted: false,
+        plan: plan ? { id: plan.id, name: plan.name, type: plan.type } : null,
+        amountKobo: Number(row.amount) || 0,
+        expiresAt: row.expiresAt,
+      };
+    });
+  }
 
   async list(dto: ListStoresDto) {
     const { page, limit } = pageOf(dto);

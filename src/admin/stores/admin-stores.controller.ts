@@ -1,10 +1,22 @@
-import { Controller, Get, Query, UseFilters, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Param,
+  Query,
+  UseFilters,
+  UseGuards,
+} from '@nestjs/common';
 import { AdminValidationFilter } from '../admin-validation.filter';
 import { StaffAuthGuard, StaffRoles } from '../auth/staff-auth.guard';
 import { StaffRole } from '../entities/staff.entity';
-import { AdminStoresService, ListStoresDto } from './admin-stores.service';
+import {
+  AdminStoresService,
+  ListStoresDto,
+  StoreParamsDto,
+} from './admin-stores.service';
 
 // GET /admin/stores: product and service stores in one list (listStores)
+// GET /admin/stores/{kind}/{storeId}: one store's customer 360 (getStore)
 @Controller('admin/stores')
 @UseGuards(StaffAuthGuard)
 @UseFilters(AdminValidationFilter)
@@ -15,5 +27,10 @@ export class AdminStoresController {
   @Get()
   list(@Query() query: ListStoresDto) {
     return this.storesService.list(query);
+  }
+
+  @Get(':kind/:storeId')
+  get(@Param() { kind, storeId }: StoreParamsDto) {
+    return this.storesService.get(kind, storeId);
   }
 }

@@ -21,7 +21,6 @@ import {
   idEquals,
   isUuid,
   listEnvelope,
-  nairaToKobo,
   pageOf,
   parseSort,
 } from '../admin-query';
@@ -217,7 +216,8 @@ export class AdminUsersService {
         isOnline: !!user.isOnline,
         wallet: wallet && {
           id: wallet.id,
-          balanceKobo: nairaToKobo(wallet.balance),
+          // Stored in kobo, like transaction amounts
+          balanceKobo: Math.round(Number(wallet.balance)),
           currency: wallet.currency,
           isActive: wallet.isActive,
         },

@@ -57,6 +57,22 @@ import { CannedReply } from './support/canned-reply.entity';
 import { AdminAuditLog } from './audit/admin-audit-log.entity';
 import { AdminAuditController } from './audit/admin-audit.controller';
 import { AdminAuditService } from './audit/admin-audit.service';
+import { AdminKycController } from './kyc/admin-kyc.controller';
+import { AdminKycService } from './kyc/admin-kyc.service';
+import { AdminCampusesController } from './campuses/admin-campuses.controller';
+import { AdminCampusesService } from './campuses/admin-campuses.service';
+import { AdminCategoriesController } from './categories/admin-categories.controller';
+import { AdminCategoriesService } from './categories/admin-categories.service';
+import { AdminDashboardController } from './dashboard/admin-dashboard.controller';
+import { AdminDashboardService } from './dashboard/admin-dashboard.service';
+import { BankAccount } from 'src/bank-account/entities/bank-account.entity';
+import { CampusLocation } from 'src/campus-location/entities/campus-location.entity';
+import { KycCheck } from 'src/kyc/entities/kyc-check.entity';
+import { OrderRating } from 'src/order/entities/order-rating.entity';
+import { ProductCategory } from 'src/product-category/entities/product-category.entity';
+import { Review } from 'src/review/entities/review.entity';
+import { ServiceCategory } from 'src/service-category/entities/service-category.entity';
+import { Transaction } from 'src/transaction/entities/transaction.entity';
 import { AdminStaffController } from './staff/admin-staff.controller';
 import { AdminStaffService } from './staff/admin-staff.service';
 
@@ -87,6 +103,14 @@ import { AdminStaffService } from './staff/admin-staff.service';
       SupportReply,
       CannedReply,
       AdminAuditLog,
+      BankAccount,
+      CampusLocation,
+      KycCheck,
+      OrderRating,
+      ProductCategory,
+      Review,
+      ServiceCategory,
+      Transaction,
     ]),
     ProductModule,
     ServiceModule,
@@ -109,6 +133,10 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
+    AdminKycController,
+    AdminCampusesController,
+    AdminCategoriesController,
+    AdminDashboardController,
   ],
   providers: [
     AdminAuthService,
@@ -127,6 +155,10 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminCannedRepliesService,
     AdminAuditService,
     AdminStaffService,
+    AdminKycService,
+    AdminCampusesService,
+    AdminCategoriesService,
+    AdminDashboardService,
   ],
 })
 export class AdminModule implements NestModule {
