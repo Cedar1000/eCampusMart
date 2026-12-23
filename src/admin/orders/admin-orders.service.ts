@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { notFound } from '../admin-errors';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsOptional, IsUUID } from 'class-validator';
@@ -13,6 +14,8 @@ import {
   Repository,
 } from 'typeorm';
 import { Order } from 'src/order/entities/order.entity';
+import { OrderRating } from 'src/order/entities/order-rating.entity';
+import { Review } from 'src/review/entities/review.entity';
 import { OrderStatus } from 'src/order/enums/order-status.enum';
 import { Product } from 'src/product/entities/product.entity';
 import * as factory from 'utils/handlerFactory';
@@ -73,6 +76,15 @@ export interface OrderSummary {
   isLate: boolean;
   campus: CampusRef | null;
   createdAt: Date;
+}
+
+type TimelineActor = 'buyer' | 'seller' | 'staff' | 'system' | null;
+
+export interface TimelineEvent {
+  event: string;
+  at: Date;
+  actor: TimelineActor;
+  note: string | null;
 }
 
 const SORTS = ['createdAt', 'amountKobo'] as const;
@@ -155,8 +167,70 @@ export class AdminOrdersService {
     @InjectRepository(Order) private readonly orderRepo: Repository<Order>,
     @InjectRepository(Product)
     private readonly productRepo: Repository<Product>,
+    @InjectRepository(OrderRating)
+    private readonly ratingRepo: Repository<OrderRating>,
+    @InjectRepository(Review) private readonly reviewRepo: Repository<Review>,
     private readonly refs: AdminRefsService,
   ) {}
+
+  // The customer 360 for one order, with its timeline (getOrder)
+  async get(id: string) {
+    const order = await this.orderRepo
+      .createQueryBuilder('order')
+      .addSelect([
+        'order.handoverCodeAttempts',
+        'order.handoverCodeLockedUntil',
+      ])
+      .where('order.id = :id', { id })
+      .getOne();
+    if (!order) throw notFound('No order with that ID');
+
+    const [[summary], ratings, reviews] = await Promise.all([
+      this.summaries([order]),
+      this.ratingRepo.find({
+        where: { orderId: id },
+        order: { createdAt: 'ASC' },
+      }),
+      this.reviewRepo.find({
+        where: { orderId: id },
+        select: ['id', 'senderId', 'buyerId'],
+      }),
+    ]);
+
+    return {
+      status: 'success',
+      message: 'OK',
+      data: {
+        ...summary,
+        acceptBy: order.acceptBy ?? null,
+        expiresAt: order.expiresAt ?? null,
+        deliveryDuration:
+          order.deliveryDuration && order.deliveryDurationUnit
+            ? {
+                value: order.deliveryDuration,
+                unit: order.deliveryDurationUnit,
+              }
+            : null,
+        cancelledBy:
+          order.status === OrderStatus.CANCELLED
+            ? (order.cancelledByRole ?? null)
+            : null,
+        handover: {
+          failedAttempts: order.handoverCodeAttempts ?? 0,
+          lockedUntil: order.handoverCodeLockedUntil ?? null,
+        },
+        offerId: order.offerId ?? null,
+        timeline: timelineOf(order, ratings),
+        ratings: ratings.map((rating) => ({
+          role: rating.raterRole,
+          rating: rating.stars,
+          reviewId:
+            reviews.find((review) => review.senderId === rating.raterId)?.id ??
+            null,
+        })),
+      },
+    };
+  }
 
   async list(dto: ListOrdersDto) {
     const { page, limit } = pageOf(dto);
@@ -242,3 +316,44 @@ export class AdminOrdersService {
     });
   }
 }
+
+// What happened to an order, oldest first, from the times stored on it and
+// its ratings. Failed handover codes are only counted, not timed, so they
+// aren't events here
+export const timelineOf = (
+  order: Order,
+  ratings: Pick<OrderRating, 'raterRole' | 'createdAt'>[] = [],
+): TimelineEvent[] => {
+  const events: (TimelineEvent | null)[] = [
+    { event: 'placed', at: order.createdAt, actor: 'buyer', note: null },
+    order.acceptedAt
+      ? { event: 'accepted', at: order.acceptedAt, actor: 'seller', note: null }
+      : null,
+    order.declinedAt
+      ? { event: 'declined', at: order.declinedAt, actor: 'seller', note: null }
+      : null,
+    order.completedAt
+      ? { event: 'completed', at: order.completedAt, actor: null, note: null }
+      : null,
+    order.cancelledAt
+      ? {
+          event: 'cancelled',
+          at: order.cancelledAt,
+          actor: order.cancelledByRole ?? null,
+          note: null,
+        }
+      : null,
+    order.expiredAt
+      ? { event: 'expired', at: order.expiredAt, actor: 'system', note: null }
+      : null,
+    ...ratings.map((rating) => ({
+      event: 'rated',
+      at: rating.createdAt,
+      actor: rating.raterRole,
+      note: null,
+    })),
+  ];
+  return events
+    .filter((event): event is TimelineEvent => event !== null)
+    .sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+};
