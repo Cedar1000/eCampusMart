@@ -12,6 +12,7 @@ export type AdminErrorCode =
   | 'ROLE_FORBIDDEN'
   | 'IP_NOT_ALLOWED'
   | 'NOT_FOUND'
+  | 'INVALID_STATE'
   | 'ALREADY_ENROLLED'
   | 'RATE_LIMITED';
 

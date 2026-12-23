@@ -122,6 +122,31 @@ export const emailChangedEmail = (firstName: Name, newEmail: string) => (
   />
 );
 
+// An invite to the admin back office, with the link to set a password
+export const staffInviteEmail = ({
+  name,
+  role,
+  link,
+  expiresInDays,
+}: {
+  name: string;
+  role: string;
+  link: string;
+  expiresInDays: number;
+}) => (
+  <NoticeEmail
+    firstName={name.split(' ')[0]}
+    eyebrow="Admin back office"
+    heading="You've been invited to EcampusMart admin"
+    paragraphs={[
+      `You've been given a ${role} account on the EcampusMart admin back office.`,
+      'Set a password with the button below. When you first sign in, you will set up two-factor sign-in with an authenticator app.',
+    ]}
+    action={{ label: 'Set your password', href: link }}
+    warning={`This link works once and expires in ${expiresInDays} days. If you weren't expecting it, ignore this email.`}
+  />
+);
+
 // Store notices: the free plan, its reminders and subscription updates. Each
 // sender already writes the subject and message
 export const storeNoticeEmail = ({

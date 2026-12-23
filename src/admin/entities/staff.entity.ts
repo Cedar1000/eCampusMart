@@ -1,4 +1,4 @@
-import { Column, Entity } from 'typeorm';
+import { Column, Entity, Index } from 'typeorm';
 import { BaseEntity } from 'src/common/base.entity';
 
 export enum StaffRole {
@@ -27,8 +27,18 @@ export class Staff extends BaseEntity {
   @Column({ unique: true })
   email: string;
 
-  @Column({ select: false })
-  passwordHash: string;
+  // Null for an invited staff member until they set one from the invite link
+  @Column({ type: 'varchar', nullable: true, select: false })
+  passwordHash: string | null;
+
+  // SHA-256 of the invite link's token (the link itself is only in the email),
+  // and when it stops working. Cleared once the password is set
+  @Index({ unique: true, where: '"inviteTokenHash" IS NOT NULL' })
+  @Column({ type: 'varchar', nullable: true, select: false })
+  inviteTokenHash: string | null;
+
+  @Column({ type: 'timestamp', nullable: true, select: false })
+  inviteExpiresAt: Date | null;
 
   @Column({ type: 'enum', enum: StaffRole })
   role: StaffRole;

@@ -73,16 +73,8 @@ export class StaffAuthGuard implements CanActivate {
     if (claims === 'expired') throw sessionExpired();
     if (!claims) throw unauthenticated();
 
-    const session = await this.sessionRepo.findOneBy({ id: claims.sessionId });
-    if (
-      !session ||
-      session.staffId !== claims.staffId ||
-      session.revokedAt ||
-      session.expiresAt.getTime() <= Date.now()
-    ) {
-      throw sessionExpired();
-    }
-
+    // The account before the session: disabling someone also ends their
+    // sessions, and their next request should say why
     const staff = await this.staffRepo.findOneBy({ id: claims.staffId });
     if (!staff) throw sessionExpired();
     if (staff.status === StaffStatus.DISABLED) {
@@ -91,6 +83,16 @@ export class StaffAuthGuard implements CanActivate {
         'STAFF_DISABLED',
         'This staff account has been disabled',
       );
+    }
+
+    const session = await this.sessionRepo.findOneBy({ id: claims.sessionId });
+    if (
+      !session ||
+      session.staffId !== claims.staffId ||
+      session.revokedAt ||
+      session.expiresAt.getTime() <= Date.now()
+    ) {
+      throw sessionExpired();
     }
 
     const roles =
