@@ -1,4 +1,9 @@
-import { HttpStatus, Injectable } from '@nestjs/common';
+import {
+  HttpStatus,
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import * as bcrypt from 'bcryptjs';
 import { IsNull, Repository } from 'typeorm';
@@ -18,6 +23,7 @@ import {
   generateTotpSecret,
   matchTotp,
   otpauthUri,
+  TotpKeyError,
 } from './totp';
 import { hashInviteToken } from '../staff/staff-invite';
 
@@ -57,6 +63,16 @@ const disabled = () =>
     'This staff account has been disabled',
   );
 
+// A key problem is the server's setup, so it's a 500, but one that says so:
+// the log names the problem, and staff are told to contact the backend team
+const keyFailure = (logger: Logger, staffId: string, error: unknown) => {
+  if (!(error instanceof TotpKeyError)) return error;
+  logger.error(`Two-factor failed for staff ${staffId}: ${error.message}`);
+  return new InternalServerErrorException(
+    "Two-factor sign-in isn't set up correctly on the server. Tell the backend team",
+  );
+};
+
 export interface SessionContext {
   ip?: string | null;
   userAgent?: string | null;
@@ -64,6 +80,8 @@ export interface SessionContext {
 
 @Injectable()
 export class AdminAuthService {
+  private readonly logger = new Logger('AdminAuth');
+
   constructor(
     @InjectRepository(Staff) private readonly staffRepo: Repository<Staff>,
     @InjectRepository(StaffSession)
@@ -144,9 +162,13 @@ export class AdminAuthService {
     }
 
     const secret = generateTotpSecret();
-    await this.staffRepo.update(staff.id, {
-      pendingTotpSecret: encryptTotpSecret(secret),
-    });
+    let pendingTotpSecret: string;
+    try {
+      pendingTotpSecret = encryptTotpSecret(secret);
+    } catch (error) {
+      throw keyFailure(this.logger, staff.id, error);
+    }
+    await this.staffRepo.update(staff.id, { pendingTotpSecret });
 
     return { otpauthUri: otpauthUri(staff.email, secret), secret };
   }
@@ -177,7 +199,13 @@ export class AdminAuthService {
 
     const lastStep =
       staff.lastTotpStep === null ? null : Number(staff.lastTotpStep);
-    const step = matchTotp(decryptTotpSecret(stored), code, lastStep);
+    let plainSecret: string;
+    try {
+      plainSecret = decryptTotpSecret(stored);
+    } catch (error) {
+      throw keyFailure(this.logger, staff.id, error);
+    }
+    const step = matchTotp(plainSecret, code, lastStep);
 
     if (step === null) {
       await this.recordFailure(staff.id);
