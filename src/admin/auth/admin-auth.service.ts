@@ -117,9 +117,10 @@ export class AdminAuthService {
       .andWhere('status = :status', { status: StaffStatus.INVITED })
       .execute();
 
+    // 409, like every INVALID_STATE in the contract (setStaffPassword)
     if (!result.affected) {
       throw new AdminError(
-        HttpStatus.BAD_REQUEST,
+        HttpStatus.CONFLICT,
         'INVALID_STATE',
         'This invite link has expired or was already used',
       );
