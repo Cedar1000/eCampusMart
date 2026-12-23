@@ -3,6 +3,15 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
 import { Raw, Repository } from 'typeorm';
 import { User } from 'src/auth/entities/user.entity';
+import { Housing } from 'src/housing/entities/housing.entity';
+import { Order } from 'src/order/entities/order.entity';
+import { OrderStatus } from 'src/order/enums/order-status.enum';
+import { Product } from 'src/product/entities/product.entity';
+import { Service } from 'src/service/entities/service.entity';
+import { SupportConversation } from 'src/support/entities/support-conversation.entity';
+import { Wallet } from 'src/wallet/entities/wallet.entity';
+import { notFound } from '../admin-errors';
+import { AdminStoresService } from '../stores/admin-stores.service';
 import * as factory from 'utils/handlerFactory';
 import {
   AdminListQueryDto,
@@ -12,6 +21,7 @@ import {
   idEquals,
   isUuid,
   listEnvelope,
+  nairaToKobo,
   pageOf,
   parseSort,
 } from '../admin-query';
@@ -114,7 +124,18 @@ export const userSearch = (term: string): Record<string, unknown>[] => {
 export class AdminUsersService {
   constructor(
     @InjectRepository(User) private readonly userRepo: Repository<User>,
+    @InjectRepository(Wallet) private readonly walletRepo: Repository<Wallet>,
+    @InjectRepository(Product)
+    private readonly productRepo: Repository<Product>,
+    @InjectRepository(Service)
+    private readonly serviceRepo: Repository<Service>,
+    @InjectRepository(Housing)
+    private readonly housingRepo: Repository<Housing>,
+    @InjectRepository(Order) private readonly orderRepo: Repository<Order>,
+    @InjectRepository(SupportConversation)
+    private readonly supportRepo: Repository<SupportConversation>,
     private readonly refs: AdminRefsService,
+    private readonly stores: AdminStoresService,
   ) {}
 
   async list(dto: ListUsersDto) {
@@ -148,6 +169,110 @@ export class AdminUsersService {
       page,
       limit,
     );
+  }
+
+  // The customer 360 (getUser). Orders, transactions and listings themselves
+  // are paged on their own lists with ?userId=
+  async get(id: string) {
+    const user = await this.userRepo
+      .createQueryBuilder('user')
+      .select(USER_SUMMARY_FIELDS.split(',').map((f) => `user.${f}`))
+      .addSelect([
+        'user.bio',
+        'user.emailVerified',
+        'user.ratingsAverage',
+        'user.ratingsCount',
+        'user.isOnline',
+        'user.ninLastDigits',
+        'user.kycVerifiedAt',
+        'user.transactionPinHash',
+        'user.transactionPinAttempts',
+        'user.transactionPinLockedUntil',
+      ])
+      .where('user.id = :id', { id })
+      .getOne();
+    if (!user) throw notFound('No user with that ID');
+
+    const [campuses, wallet, stores, counts] = await Promise.all([
+      this.refs.campuses([user.campusId]),
+      this.walletRepo.findOneBy({ userId: id }),
+      this.stores.list({ ownerId: id, limit: 100 }),
+      this.counts(id),
+    ]);
+
+    return {
+      status: 'success',
+      message: 'OK',
+      data: {
+        ...toUserSummary(user, campuses),
+        bio: user.bio ?? null,
+        emailVerified: !!user.emailVerified,
+        ratingsAverage: user.ratingsCount
+          ? (user.ratingsAverage ?? null)
+          : null,
+        ratingsCount: user.ratingsCount ?? 0,
+        // Only the last digits, never the NIN
+        ninLastDigits: user.ninLastDigits ?? null,
+        kycVerifiedAt: user.kycVerifiedAt ?? null,
+        isOnline: !!user.isOnline,
+        wallet: wallet && {
+          id: wallet.id,
+          balanceKobo: nairaToKobo(wallet.balance),
+          currency: wallet.currency,
+          isActive: wallet.isActive,
+        },
+        // Whether a PIN is set, never the PIN or its hash
+        transactionPin: {
+          isSet: !!user.transactionPinHash,
+          failedAttempts: user.transactionPinAttempts ?? 0,
+          lockedUntil: user.transactionPinLockedUntil ?? null,
+        },
+        // Suspensions and bans arrive with admin issue #13
+        suspension: null,
+        stores: stores.data,
+        counts,
+        // Flags arrive with their own issue
+        openFlags: [],
+      },
+    };
+  }
+
+  private async counts(userId: string) {
+    const [
+      products,
+      services,
+      housing,
+      ordersAsBuyer,
+      ordersAsSeller,
+      cancelledOrders,
+      supportConversations,
+    ] = await Promise.all([
+      this.productRepo.countBy({ userId }),
+      this.serviceRepo.countBy({ ownerId: userId }),
+      this.housingRepo.countBy({ userId }),
+      this.orderRepo.countBy({ buyerId: userId }),
+      this.orderRepo.countBy({ sellerId: userId }),
+      this.orderRepo.count({
+        where: [
+          { buyerId: userId, status: OrderStatus.CANCELLED },
+          { sellerId: userId, status: OrderStatus.CANCELLED },
+        ],
+      }),
+      this.supportRepo.countBy({ userId }),
+    ]);
+
+    return {
+      listings: products + services + housing,
+      ordersAsBuyer,
+      ordersAsSeller,
+      cancelledOrders,
+      // Reports, warnings and notes arrive with their own issues
+      reportsAgainst: 0,
+      reportsMade: 0,
+      warnings: 0,
+      supportConversations,
+      notes: 0,
+    };
   }
 }
 

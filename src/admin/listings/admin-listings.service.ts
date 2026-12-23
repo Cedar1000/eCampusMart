@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { notFound } from '../admin-errors';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsUUID } from 'class-validator';
 import {
@@ -52,6 +53,15 @@ export class ListListingsDto extends AdminListQueryDto {
   @Transform(toBoolean)
   @IsBoolean()
   reported?: boolean;
+}
+
+// The path of GET /admin/listings/{kind}/{listingId}
+export class ListingParamsDto {
+  @IsIn(LISTING_KINDS)
+  kind!: ListingKind;
+
+  @IsUUID()
+  listingId!: string;
 }
 
 export interface ListingSummary {
@@ -125,6 +135,33 @@ export class AdminListingsService {
     }
 
     return listEnvelope(await this.summaries(rows), count, page, limit);
+  }
+
+  // One listing of the given kind, with its photos and videos (getListing)
+  async get(kind: ListingKind, id: string) {
+    const source = this.sources.find((s) => s.kind === kind);
+    const row = await source?.get(id);
+    if (!row) throw notFound(`No ${kind} listing with that ID`);
+
+    const { description, category, condition, quantity, media, ...base } = row;
+    const [summary] = await this.summaries([base]);
+
+    return {
+      status: 'success',
+      message: 'OK',
+      data: {
+        ...summary,
+        description,
+        category,
+        condition,
+        quantity,
+        media,
+        // Hiding and removing arrive with admin issue #14
+        moderation: null,
+        // Listing fees aren't linked to the listing they paid for yet
+        listingFeeTransactionId: null,
+      },
+    };
   }
 
   private async summaries(rows: ListingRow[]): Promise<ListingSummary[]> {

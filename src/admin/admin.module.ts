@@ -30,6 +30,7 @@ import { AdminUsersController } from './users/admin-users.controller';
 import { AdminUsersService } from './users/admin-users.service';
 import { User } from 'src/auth/entities/user.entity';
 import { Campus } from 'src/campus/entities/campus.entity';
+import { Housing } from 'src/housing/entities/housing.entity';
 import { HousingModule } from 'src/housing/housing.module';
 import { Order } from 'src/order/entities/order.entity';
 import { Product } from 'src/product/entities/product.entity';
@@ -75,6 +76,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
       Order,
       Product,
       Service,
+      Housing,
       ProductStore,
       ServiceStore,
       Subscription,

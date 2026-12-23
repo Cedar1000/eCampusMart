@@ -1,14 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import type IQuery from 'interfaces/query.Interface';
 import { Housing } from 'src/housing/entities/housing.entity';
 import { HousingService } from 'src/housing/housing.service';
 import { defined, factorySort, nairaToKobo } from '../admin-query';
 import {
   coverOf,
+  ListingDetailRow,
   ListingPage,
   ListingQuery,
   ListingSortKey,
   ListingSource,
   listingAnyOf,
+  mediaOf,
+  orNull,
 } from '../listings/admin-listing';
 
 const COLUMNS: Record<ListingSortKey, string> = {
@@ -41,19 +45,41 @@ export class AdminHousingService implements ListingSource {
 
     return {
       count: result.count as number,
-      rows: (result.data as Housing[]).map((housing) => ({
-        kind: this.kind,
-        id: housing.id,
-        title: housing.title,
-        priceKobo: nairaToKobo(housing.price),
-        priceUnit: housing.pricePeriod ?? null,
-        status: housing.status,
-        userId: housing.userId,
-        storeId: null,
-        campusId: housing.campusId,
-        coverImage: coverOf(housing.images),
-        createdAt: housing.createdAt,
-      })),
+      rows: (result.data as Housing[]).map((housing) => this.row(housing)),
+    };
+  }
+
+  // Through HousingService.findOne, as GET /housing/:id. Housing has no
+  // category table: the house type stands in for it
+  async get(id: string): Promise<ListingDetailRow | null> {
+    const housing = await orNull<Housing>(
+      this.housingService.findOne(id, { relations: 'images' } as IQuery),
+    );
+    if (!housing) return null;
+
+    return {
+      ...this.row(housing),
+      description: housing.description ?? null,
+      category: housing.houseType ?? null,
+      condition: null,
+      quantity: null,
+      media: mediaOf(housing.images),
+    };
+  }
+
+  private row(housing: Housing) {
+    return {
+      kind: this.kind,
+      id: housing.id,
+      title: housing.title,
+      priceKobo: nairaToKobo(housing.price),
+      priceUnit: housing.pricePeriod ?? null,
+      status: housing.status,
+      userId: housing.userId,
+      storeId: null,
+      campusId: housing.campusId,
+      coverImage: coverOf(housing.images),
+      createdAt: housing.createdAt,
     };
   }
 }
