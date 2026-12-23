@@ -1,5 +1,6 @@
 import { signToken } from 'utils/signToken';
 import {
+  adminJwtSecretProblem,
   signAccessToken,
   signChallenge,
   verifyAccessToken,
@@ -76,5 +77,15 @@ describe('staff tokens', () => {
     expect(() => signChallenge('staff-1', 'verify_totp')).toThrow(
       /at least 32/,
     );
+  });
+
+  it('names a missing, short or reused ADMIN_JWT_SECRET', () => {
+    expect(adminJwtSecretProblem('', 'app')).toMatch(/must be set/);
+    expect(adminJwtSecretProblem('short', 'app')).toMatch(/at least 32/);
+    const same = 's'.repeat(40);
+    expect(adminJwtSecretProblem(same, same)).toMatch(
+      /must differ from JWT_SECRET/,
+    );
+    expect(adminJwtSecretProblem('a'.repeat(40), 'b'.repeat(40))).toBeNull();
   });
 });

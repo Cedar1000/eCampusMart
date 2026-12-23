@@ -8,6 +8,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { AdminController } from './admin.controller';
 import { AdminAuthController } from './auth/admin-auth.controller';
 import { AdminAuthService } from './auth/admin-auth.service';
+import { AdminKeysCheck } from './auth/admin-keys.check';
 import { StaffAuthGuard } from './auth/staff-auth.guard';
 import { StaffSession } from './entities/staff-session.entity';
 import { Staff } from './entities/staff.entity';
@@ -140,6 +141,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
   ],
   providers: [
     AdminAuthService,
+    AdminKeysCheck,
     StaffAuthGuard,
     AdminRefsService,
     AdminSearchService,

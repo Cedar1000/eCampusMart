@@ -7,6 +7,8 @@ import {
   otpauthUri,
   toBase32,
   totpCode,
+  TotpKeyError,
+  totpKeyProblem,
   totpStep,
 } from './totp';
 
@@ -99,6 +101,30 @@ describe('totp', () => {
 
       expect(() => encryptTotpSecret('JBSWY3DPEHPK3PXP')).toThrow(
         /ADMIN_TOTP_KEY/,
+      );
+    });
+  });
+
+  describe('ADMIN_TOTP_KEY problems', () => {
+    it('names a missing or short key', () => {
+      expect(totpKeyProblem('')).toMatch(/ADMIN_TOTP_KEY must be set/);
+      expect(totpKeyProblem('short')).toMatch(/at least 32 characters/);
+      expect(totpKeyProblem('k'.repeat(32))).toBeNull();
+    });
+
+    it('throws TotpKeyError when the key is missing', () => {
+      delete process.env.ADMIN_TOTP_KEY;
+      expect(() => encryptTotpSecret(generateTotpSecret())).toThrow(
+        TotpKeyError,
+      );
+    });
+
+    it('throws TotpKeyError, not a cipher error, when the key changed', () => {
+      const stored = encryptTotpSecret(generateTotpSecret());
+      process.env.ADMIN_TOTP_KEY = 'z'.repeat(32);
+      expect(() => decryptTotpSecret(stored)).toThrow(TotpKeyError);
+      expect(() => decryptTotpSecret(stored)).toThrow(
+        /changed since the staff member enrolled/,
       );
     });
   });

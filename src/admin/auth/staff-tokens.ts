@@ -28,16 +28,24 @@ const AUDIENCE = 'ecampusmart-admin';
 
 export type ChallengeStep = 'verify_totp' | 'enrol_totp';
 
-const secret = () => {
-  const value = process.env.ADMIN_JWT_SECRET ?? '';
-  if (value.length < 32) {
-    throw new Error('ADMIN_JWT_SECRET must be set (at least 32 characters)');
+// What's wrong with ADMIN_JWT_SECRET, or null if it's usable
+export const adminJwtSecretProblem = (
+  value = process.env.ADMIN_JWT_SECRET,
+  appSecret = process.env.JWT_SECRET,
+) => {
+  if ((value ?? '').length < 32) {
+    return 'ADMIN_JWT_SECRET must be set (at least 32 characters)';
   }
-  if (value === process.env.JWT_SECRET) {
-    throw new Error('ADMIN_JWT_SECRET must differ from JWT_SECRET');
-  }
+  if (value === appSecret)
+    return 'ADMIN_JWT_SECRET must differ from JWT_SECRET';
+  return null;
+};
 
-  return value;
+const secret = () => {
+  const problem = adminJwtSecretProblem();
+  if (problem) throw new Error(problem);
+
+  return process.env.ADMIN_JWT_SECRET as string;
 };
 
 const sign = (payload: object, expiresAt: Date) =>

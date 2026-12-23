@@ -109,13 +109,28 @@ export const otpauthUri = (email: string, secret: string) => {
 // Secrets are stored encrypted (AES-256-GCM) with ADMIN_TOTP_KEY, so a copy of
 // the database alone can't produce codes. Changing the key means every staff
 // member has to enrol again
-const key = () => {
-  const secret = process.env.ADMIN_TOTP_KEY ?? '';
-  if (secret.length < 32) {
-    throw new Error('ADMIN_TOTP_KEY must be set (at least 32 characters)');
+// A server setup problem with ADMIN_TOTP_KEY, not something the staff member
+// did: the key is missing, or isn't the one a stored secret was encrypted with
+export class TotpKeyError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TotpKeyError';
   }
+}
 
-  return createHash('sha256').update(`admin-totp:${secret}`).digest();
+// What's wrong with ADMIN_TOTP_KEY, or null if it's usable
+export const totpKeyProblem = (value = process.env.ADMIN_TOTP_KEY) =>
+  (value ?? '').length < 32
+    ? 'ADMIN_TOTP_KEY must be set (at least 32 characters)'
+    : null;
+
+const key = () => {
+  const problem = totpKeyProblem();
+  if (problem) throw new TotpKeyError(problem);
+
+  return createHash('sha256')
+    .update(`admin-totp:${process.env.ADMIN_TOTP_KEY}`)
+    .digest();
 };
 
 // "v1.<iv>.<tag>.<ciphertext>", all base64url
@@ -143,8 +158,15 @@ export const decryptTotpSecret = (stored: string) => {
   );
   decipher.setAuthTag(Buffer.from(tag, 'base64url'));
 
-  return Buffer.concat([
-    decipher.update(Buffer.from(data, 'base64url')),
-    decipher.final(),
-  ]).toString('utf8');
+  try {
+    return Buffer.concat([
+      decipher.update(Buffer.from(data, 'base64url')),
+      decipher.final(),
+    ]).toString('utf8');
+  } catch {
+    // GCM's check failed: the secret was encrypted with another key
+    throw new TotpKeyError(
+      "ADMIN_TOTP_KEY isn't the key this two-factor secret was encrypted with. It changed since the staff member enrolled",
+    );
+  }
 };
