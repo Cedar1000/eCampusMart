@@ -6,9 +6,11 @@ import {
   UseGuards,
   HttpStatus,
   Controller,
+  UseFilters,
 } from '@nestjs/common';
 
 import type { Request } from 'express';
+import { AdminValidationFilter } from '../admin-validation.filter';
 import { StaffRole } from '../entities/staff.entity';
 import { AdminAuthService } from './admin-auth.service';
 
@@ -30,6 +32,8 @@ import {
 // the admin contract (eCampusMartAdmin/contract/openapi.yaml)
 @Controller('admin/auth')
 @UseGuards(StaffAuthGuard)
+// 400s carry code VALIDATION_FAILED, like the rest of /admin/*
+@UseFilters(AdminValidationFilter)
 @StaffRoles(StaffRole.SUPPORT, StaffRole.MODERATOR, StaffRole.FINANCE)
 export class AdminAuthController {
   constructor(private readonly adminAuthService: AdminAuthService) {}
