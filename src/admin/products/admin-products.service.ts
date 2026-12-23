@@ -1,14 +1,18 @@
 import { Injectable } from '@nestjs/common';
+import type IQuery from 'interfaces/query.Interface';
 import { Product } from 'src/product/entities/product.entity';
 import { ProductService } from 'src/product/product.service';
 import { defined, factorySort, nairaToKobo } from '../admin-query';
 import {
   coverOf,
+  ListingDetailRow,
   ListingPage,
   ListingQuery,
   ListingSortKey,
   ListingSource,
   listingAnyOf,
+  mediaOf,
+  orNull,
 } from '../listings/admin-listing';
 
 const COLUMNS: Record<ListingSortKey, string> = {
@@ -42,19 +46,42 @@ export class AdminProductsService implements ListingSource {
 
     return {
       count: result.count as number,
-      rows: (result.data as Product[]).map((product) => ({
-        kind: this.kind,
-        id: product.id,
-        title: product.name,
-        priceKobo: nairaToKobo(product.price),
-        priceUnit: null,
-        status: product.status,
-        userId: product.userId,
-        storeId: product.storeId ?? null,
-        campusId: product.campusId,
-        coverImage: coverOf(product.images),
-        createdAt: product.createdAt,
-      })),
+      rows: (result.data as Product[]).map((product) => this.row(product)),
+    };
+  }
+
+  // Through ProductService.findOne, as GET /products/:id
+  async get(id: string): Promise<ListingDetailRow | null> {
+    const product = await orNull<Product>(
+      this.productService.findOne(id, {
+        relations: 'images,category',
+      } as IQuery),
+    );
+    if (!product) return null;
+
+    return {
+      ...this.row(product),
+      description: product.description ?? null,
+      category: product.category?.name ?? null,
+      condition: product.condition ?? null,
+      quantity: product.quantity ?? null,
+      media: mediaOf(product.images),
+    };
+  }
+
+  private row(product: Product) {
+    return {
+      kind: this.kind,
+      id: product.id,
+      title: product.name,
+      priceKobo: nairaToKobo(product.price),
+      priceUnit: null,
+      status: product.status,
+      userId: product.userId,
+      storeId: product.storeId ?? null,
+      campusId: product.campusId,
+      coverImage: coverOf(product.images),
+      createdAt: product.createdAt,
     };
   }
 }
