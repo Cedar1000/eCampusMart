@@ -53,6 +53,8 @@ import { ReviewModule } from './review/review.module';
 import { ReportModule } from './report/report.module';
 import { BlockModule } from './block/block.module';
 import { HelpModule } from './help/help.module';
+import { AppConfigModule } from './app-config/app-config.module';
+import { MaintenanceMiddleware } from './app-config/maintenance.middleware';
 import { BankAccountModule } from './bank-account/bank-account.module';
 import { KycModule } from './kyc/kyc.module';
 import { AdminModule } from './admin/admin.module';
@@ -104,6 +106,7 @@ import { SupportModule } from './support/support.module';
     ReportModule,
     BlockModule,
     HelpModule,
+    AppConfigModule,
     BankAccountModule,
     KycModule,
     AdminModule,
@@ -114,6 +117,20 @@ import { SupportModule } from './support/support.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
+    // First, so nothing else runs during maintenance (admin issue #27)
+    consumer
+      .apply(MaintenanceMiddleware)
+      .exclude(
+        { path: 'app-config', method: RequestMethod.GET },
+        { path: 'admin/*splat', method: RequestMethod.ALL },
+        // Payments and identity checks still settle
+        { path: 'webhook/paystack', method: RequestMethod.POST },
+        { path: 'subscription/webhook', method: RequestMethod.POST },
+        { path: 'kyc/webhook', method: RequestMethod.POST },
+        { path: 'auth/clerk/webhook', method: RequestMethod.POST },
+      )
+      .forRoutes('*');
+
     consumer
       .apply(ProtectMiddleware)
       .exclude(
@@ -132,6 +149,8 @@ export class AppModule implements NestModule {
         { path: 'subscription/webhook', method: RequestMethod.POST },
         { path: 'webhook/paystack', method: RequestMethod.POST },
         { path: 'kyc/webhook', method: RequestMethod.POST },
+        // Read at launch, before sign-in (admin issue #27)
+        { path: 'app-config', method: RequestMethod.GET },
         // Staff tokens, checked by StaffAuthGuard; a user token must not work there
         { path: 'admin/*splat', method: RequestMethod.ALL },
       )
