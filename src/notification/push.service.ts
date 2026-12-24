@@ -87,76 +87,100 @@ export class PushService {
 
   // Pushes to every phone of every user. Never throws: a missed push mustn't
   // fail the request that sent it
-  async send(userIds: string[], { title, body, data, image }: PushMessage) {
+  async send(userIds: string[], message: PushMessage) {
     try {
-      const ids = [...new Set(userIds.filter(Boolean))];
-      if (!ids.length) return;
-
-      const tokens = await this.tokenRepo.find({
-        where: { userId: In(ids) },
-        select: ['id', 'token', 'platform', 'drawsChatPushes'],
-      });
-      if (!tokens.length) return;
-
-      // expo-server-sdk 3.10's types lack richContent, but Expo's push API
-      // takes it. mutableContent lets iOS fetch the image before showing it
-      const picture: Partial<PushWithImage> = image
-        ? { richContent: { image }, mutableContent: true }
-        : {};
-
-      const messages: PushWithImage[] = tokens.map((pushToken) =>
-        drawsItself(pushToken, data.type)
-          ? // Data only: the app draws the notification from data itself, so
-            // the text the phone would have shown goes in data.text. High
-            // priority, or Android may hold it while the app sleeps
-            {
-              to: pushToken.token,
-              priority: 'high',
-              contentAvailable: true,
-              data: { ...data, text: body },
-            }
-          : {
-              to: pushToken.token,
-              title,
-              body,
-              data,
-              sound: 'default',
-              channelId: 'default',
-              ...picture,
-            },
-      );
-
-      const pending: PendingReceipt[] = [];
-      const dead: string[] = [];
-
-      for (const chunk of this.expo.chunkPushNotifications(messages)) {
-        const tickets = await this.expo.sendPushNotificationsAsync(chunk);
-
-        // Tickets come back in the order the messages were sent
-        tickets.forEach((ticket: ExpoPushTicket, i) => {
-          const token = chunk[i].to as string;
-
-          if (ticket.status === 'ok') pending.push({ id: ticket.id, token });
-          else if (ticket.details?.error === 'DeviceNotRegistered') {
-            dead.push(token);
-          } else {
-            this.logger.warn(`Push to ${token} failed: ${ticket.message}`);
-          }
-        });
-      }
-
-      await this.removeDeadTokens(dead);
-
-      if (pending.length) {
-        await this.pushQueue.add(
-          PUSH_RECEIPTS_JOB,
-          { receipts: pending },
-          PUSH_RECEIPTS_JOB_OPTIONS,
-        );
-      }
+      await this.sendToUsers(userIds, message);
     } catch (error) {
-      this.logger.error(`Push "${data.type}" failed`, error as Error);
+      this.logger.error(`Push "${message.data.type}" failed`, error as Error);
     }
+  }
+
+  // Like send, but throws, and returns the users with at least one phone
+  // Expo accepted the push for (push broadcasts count these, admin issue #25)
+  async sendToUsers(
+    userIds: string[],
+    { title, body, data, image }: PushMessage,
+  ): Promise<Set<string>> {
+    const accepted = new Set<string>();
+    const ids = [...new Set(userIds.filter(Boolean))];
+    if (!ids.length) return accepted;
+
+    const tokens: Pick<
+      PushToken,
+      'id' | 'token' | 'platform' | 'drawsChatPushes' | 'userId'
+    >[] = [];
+    // A broadcast can be every user, so the lookup goes in batches
+    for (let i = 0; i < ids.length; i += 1000) {
+      tokens.push(
+        ...(await this.tokenRepo.find({
+          where: { userId: In(ids.slice(i, i + 1000)) },
+          select: ['id', 'token', 'platform', 'drawsChatPushes', 'userId'],
+        })),
+      );
+    }
+    if (!tokens.length) return accepted;
+    const userOf = new Map(tokens.map((t) => [t.token, t.userId]));
+
+    // expo-server-sdk 3.10's types lack richContent, but Expo's push API
+    // takes it. mutableContent lets iOS fetch the image before showing it
+    const picture: Partial<PushWithImage> = image
+      ? { richContent: { image }, mutableContent: true }
+      : {};
+
+    const messages: PushWithImage[] = tokens.map((pushToken) =>
+      drawsItself(pushToken, data.type)
+        ? // Data only: the app draws the notification from data itself, so
+          // the text the phone would have shown goes in data.text. High
+          // priority, or Android may hold it while the app sleeps
+          {
+            to: pushToken.token,
+            priority: 'high',
+            contentAvailable: true,
+            data: { ...data, text: body },
+          }
+        : {
+            to: pushToken.token,
+            title,
+            body,
+            data,
+            sound: 'default',
+            channelId: 'default',
+            ...picture,
+          },
+    );
+
+    const pending: PendingReceipt[] = [];
+    const dead: string[] = [];
+
+    for (const chunk of this.expo.chunkPushNotifications(messages)) {
+      const tickets = await this.expo.sendPushNotificationsAsync(chunk);
+
+      // Tickets come back in the order the messages were sent
+      tickets.forEach((ticket: ExpoPushTicket, i) => {
+        const token = chunk[i].to as string;
+
+        if (ticket.status === 'ok') {
+          pending.push({ id: ticket.id, token });
+          const userId = userOf.get(token);
+          if (userId) accepted.add(userId);
+        } else if (ticket.details?.error === 'DeviceNotRegistered') {
+          dead.push(token);
+        } else {
+          this.logger.warn(`Push to ${token} failed: ${ticket.message}`);
+        }
+      });
+    }
+
+    await this.removeDeadTokens(dead);
+
+    if (pending.length) {
+      await this.pushQueue.add(
+        PUSH_RECEIPTS_JOB,
+        { receipts: pending },
+        PUSH_RECEIPTS_JOB_OPTIONS,
+      );
+    }
+    return accepted;
   }
 
   // Run by the receipts job. A phone that uninstalled the app reports
