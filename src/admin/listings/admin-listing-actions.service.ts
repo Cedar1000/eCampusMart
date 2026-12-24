@@ -12,6 +12,7 @@ import { AdminError, notFound } from '../admin-errors';
 import { AdminAuditService } from '../audit/admin-audit.service';
 import type { AuditActor } from '../audit/admin-audit.service';
 import type { ListingKind } from './admin-listing';
+import { AdminFlagsService } from '../flags/admin-flags.service';
 import { AdminListingsService } from './admin-listings.service';
 
 export type ListingAction = 'hide' | 'unhide' | 'remove';
@@ -95,6 +96,7 @@ export class AdminListingActionsService {
     private readonly listings: AdminListingsService,
     private readonly notifications: NotificationService,
     private readonly push: PushService,
+    private readonly flags: AdminFlagsService,
   ) {}
 
   async act(
@@ -153,6 +155,15 @@ export class AdminListingActionsService {
         moderatedByName: visible ? null : actor.staff.name.slice(0, 120),
       },
     );
+
+    if (rule.to !== 'visible') {
+      await this.flags.markActioned(
+        manager,
+        [{ type: 'listing', id }],
+        actor,
+        `listing.${action}`,
+      );
+    }
 
     const auditLogId = await this.audit.record(
       actor,

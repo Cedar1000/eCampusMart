@@ -1,3 +1,4 @@
+import { AdminFlagsService } from '../flags/admin-flags.service';
 import {
   BadGatewayException,
   HttpStatus,
@@ -68,6 +69,7 @@ export class AdminStoreActionsService {
     private readonly stores: AdminStoresService,
     private readonly serviceStores: ServiceStoreService,
     private readonly listingCleanup: ListingCleanupService,
+    private readonly flags: AdminFlagsService,
   ) {}
 
   // Adds the days to the store's running free plan, from its current end.
@@ -325,6 +327,19 @@ export class AdminStoreActionsService {
           });
           await syncStoreVisibility(manager, id);
         }
+
+        await this.flags.markActioned(
+          manager,
+          [
+            { type: 'store', id },
+            ...listingIds.map((listingId) => ({
+              type: 'listing' as const,
+              id: listingId,
+            })),
+          ],
+          actor,
+          'store.close',
+        );
 
         auditLogId = await this.audit.record(
           actor,

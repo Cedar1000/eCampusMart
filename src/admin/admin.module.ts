@@ -93,6 +93,10 @@ import { AdminReportsController } from './reports/admin-reports.controller';
 import { AdminReportsService } from './reports/admin-reports.service';
 import { AdminReviewsController } from './reviews/admin-reviews.controller';
 import { AdminReviewsService } from './reviews/admin-reviews.service';
+import { AdminFlagsController } from './flags/admin-flags.controller';
+import { AdminFlagsService } from './flags/admin-flags.service';
+import { Flag } from './flags/flag.entity';
+import { FlagsSweep } from './flags/flags.sweep';
 import { UserWarning } from './users/user-warning.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
@@ -135,6 +139,7 @@ import { UserWarning } from './users/user-warning.entity';
       WalletAdjustment,
       Report,
       UserWarning,
+      Flag,
     ]),
     ProductModule,
     ServiceModule,
@@ -159,6 +164,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminWalletAdjustmentsController,
     AdminReportsController,
     AdminReviewsController,
+    AdminFlagsController,
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
@@ -189,6 +195,8 @@ import { UserWarning } from './users/user-warning.entity';
     AdminWalletAdjustmentsService,
     AdminReportsService,
     AdminReviewsService,
+    AdminFlagsService,
+    FlagsSweep,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,

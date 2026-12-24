@@ -12,6 +12,7 @@ import { SupportConversation } from 'src/support/entities/support-conversation.e
 import { Wallet } from 'src/wallet/entities/wallet.entity';
 import { Report } from 'src/report/entities/report.entity';
 import { UserWarning } from './user-warning.entity';
+import { AdminFlagsService } from '../flags/admin-flags.service';
 import { SuspensionService } from 'src/suspension/suspension.service';
 import type { UserSuspension } from 'src/suspension/user-suspension.entity';
 import { notFound } from '../admin-errors';
@@ -144,6 +145,7 @@ export class AdminUsersService {
     private readonly refs: AdminRefsService,
     private readonly stores: AdminStoresService,
     private readonly suspensions: SuspensionService,
+    private readonly flags: AdminFlagsService,
   ) {}
 
   async list(dto: ListUsersDto) {
@@ -241,8 +243,7 @@ export class AdminUsersService {
         suspension: suspension && toSuspensionView(suspension),
         stores: stores.data,
         counts,
-        // Flags arrive with their own issue
-        openFlags: [],
+        openFlags: await this.flags.openFor(id),
       },
     };
   }

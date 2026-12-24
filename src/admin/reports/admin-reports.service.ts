@@ -57,6 +57,7 @@ import type { AuditActor } from '../audit/admin-audit.service';
 import { Staff, StaffRole, StaffStatus } from '../entities/staff.entity';
 import { AdminListingActionsService } from '../listings/admin-listing-actions.service';
 import type { ListingKind } from '../listings/admin-listing';
+import { AdminFlagsService } from '../flags/admin-flags.service';
 import { AdminReviewsService } from '../reviews/admin-reviews.service';
 import { AdminUserActionsService } from '../users/admin-user-actions.service';
 import { UserWarning } from '../users/user-warning.entity';
@@ -172,6 +173,7 @@ export class AdminReportsService {
     private readonly userActions: AdminUserActionsService,
     private readonly listingActions: AdminListingActionsService,
     private readonly reviews: AdminReviewsService,
+    private readonly flags: AdminFlagsService,
     private readonly notifications: NotificationService,
     private readonly push: PushService,
   ) {}
@@ -440,6 +442,12 @@ export class AdminReportsService {
             after: { warningId: warning.id, reportId: report.id },
           },
           manager,
+        );
+        await this.flags.markActionedForUser(
+          manager,
+          userId,
+          actor,
+          'user.warn',
         );
         afterCommit.push(() => this.tellWarned(userId, report));
         return { warnedUserId: userId };

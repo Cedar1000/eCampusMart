@@ -22,6 +22,7 @@ import { validationFailed } from '../admin-query';
 import { fullName } from '../admin-refs.service';
 import { AdminAuditService } from '../audit/admin-audit.service';
 import type { AuditActor } from '../audit/admin-audit.service';
+import { AdminFlagsService } from '../flags/admin-flags.service';
 import { AdminUsersService } from './admin-users.service';
 import { HttpStatus } from '@nestjs/common';
 
@@ -66,6 +67,7 @@ export class AdminUserActionsService {
     private readonly audit: AdminAuditService,
     private readonly users: AdminUsersService,
     private readonly chatGateway: ChatGateway,
+    private readonly flags: AdminFlagsService,
   ) {}
 
   // Signs them out everywhere and hides their listings until it ends
@@ -110,6 +112,7 @@ export class AdminUserActionsService {
       until: dto.until,
       messageToUser: dto.messageToUser || null,
     });
+    await this.flags.markActionedForUser(manager, id, actor, 'user.suspend');
 
     const auditLogId = await this.audit.record(
       actor,
@@ -197,6 +200,7 @@ export class AdminUserActionsService {
       until: null,
       messageToUser: null,
     });
+    await this.flags.markActionedForUser(manager, id, actor, 'user.ban');
 
     const auditLogId = await this.audit.record(
       actor,

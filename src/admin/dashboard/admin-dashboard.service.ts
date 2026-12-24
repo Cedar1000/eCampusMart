@@ -30,6 +30,7 @@ import { Staff, StaffRole } from '../entities/staff.entity';
 import { lateAlternatives } from '../orders/admin-orders.service';
 import { WalletAdjustment } from '../wallet-adjustments/wallet-adjustment.entity';
 import { Report } from 'src/report/entities/report.entity';
+import { AdminFlagsService } from '../flags/admin-flags.service';
 
 export class DashboardQueryDto {
   @IsOptional()
@@ -96,6 +97,7 @@ export class AdminDashboardService {
     @InjectRepository(WalletAdjustment)
     private readonly adjustmentRepo: Repository<WalletAdjustment>,
     @InjectRepository(Report) private readonly reportRepo: Repository<Report>,
+    private readonly flags: AdminFlagsService,
   ) {}
 
   async get(staff: Pick<Staff, 'role'>, dto: DashboardQueryDto) {
@@ -128,6 +130,7 @@ export class AdminDashboardService {
       pendingApprovals,
       openReports,
       overdueReports,
+      openFlags,
     ] = await Promise.all([
       this.userRepo.countBy({ createdAt: today, ...this.userCampus(campus) }),
       this.newListings(today, campus),
@@ -234,10 +237,12 @@ export class AdminDashboardService {
           ...this.reportCampus(campus),
         }),
       ),
+      // Automatic flags waiting for a moderator
+      only('flags', () => this.flags.countOpen(campus)),
     ]);
 
-    // Flags and reconciliation don't exist yet: 0 for the roles that will
-    // act on them, null for the others
+    // Reconciliation doesn't exist yet: 0 for the roles that will act on
+    // it, null for the others
     const notYet = (area: Area) => (can(area) ? 0 : null);
 
     return {
@@ -256,7 +261,7 @@ export class AdminDashboardService {
         attention: {
           openReports,
           overdueReports,
-          openFlags: notYet('flags'),
+          openFlags,
           unassignedSupport,
           openSupport,
           failedPayouts,
