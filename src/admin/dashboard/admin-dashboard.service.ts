@@ -28,6 +28,7 @@ import {
 import { Wallet } from 'src/wallet/entities/wallet.entity';
 import { Staff, StaffRole } from '../entities/staff.entity';
 import { lateAlternatives } from '../orders/admin-orders.service';
+import { WalletAdjustment } from '../wallet-adjustments/wallet-adjustment.entity';
 
 export class DashboardQueryDto {
   @IsOptional()
@@ -91,6 +92,8 @@ export class AdminDashboardService {
     @InjectRepository(Wallet) private readonly walletRepo: Repository<Wallet>,
     @InjectRepository(SupportConversation)
     private readonly supportRepo: Repository<SupportConversation>,
+    @InjectRepository(WalletAdjustment)
+    private readonly adjustmentRepo: Repository<WalletAdjustment>,
   ) {}
 
   async get(staff: Pick<Staff, 'role'>, dto: DashboardQueryDto) {
@@ -119,6 +122,8 @@ export class AdminDashboardService {
       stuckPayouts,
       kycInReview,
       lateOrders,
+      payoutsAwaitingApproval,
+      pendingApprovals,
     ] = await Promise.all([
       this.userRepo.countBy({ createdAt: today, ...this.userCampus(campus) }),
       this.newListings(today, campus),
@@ -193,11 +198,27 @@ export class AdminDashboardService {
           })),
         }),
       ),
+      // Withdrawals Paystack is holding for an approval code (admin issue
+      // #16). Older withdrawals have no stored status, and none of them can
+      // be waiting for a code
+      only('payouts', () =>
+        this.transactionRepo.countBy({
+          description: TransactionDescription.WITHDRAW,
+          transferStatus: 'otp',
+          ...this.walletCampus(campus),
+        }),
+      ),
+      // Wallet adjustments waiting for a second Finance staff member
+      only('approvals', () =>
+        this.adjustmentRepo.countBy({
+          status: 'pending_approval',
+          ...this.supportCampus(campus),
+        }),
+      ),
     ]);
 
-    // Reports, flags, wallet adjustments, reconciliation and Paystack's
-    // approval-code status don't exist yet: 0 for the roles that will act on
-    // them, null for the others
+    // Reports, flags and reconciliation don't exist yet: 0 for the roles
+    // that will act on them, null for the others
     const notYet = (area: Area) => (can(area) ? 0 : null);
 
     return {
@@ -221,8 +242,8 @@ export class AdminDashboardService {
           openSupport,
           failedPayouts,
           stuckPayouts,
-          payoutsAwaitingApproval: notYet('payouts'),
-          pendingApprovals: notYet('approvals'),
+          payoutsAwaitingApproval,
+          pendingApprovals,
           kycInReview,
           lateOrders,
           reconciliationMismatches: notYet('reconciliation'),
@@ -289,6 +310,7 @@ export class AdminDashboardService {
     };
   }
 
+  // Support conversations and wallet adjustments: by the user's campus
   private supportCampus(campusId?: string) {
     if (!campusId) return {};
     return {

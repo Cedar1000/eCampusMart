@@ -265,6 +265,22 @@ eCampusMart staff hid, unhid or removed one of the user's listings. Sent to the 
 
 The same event is also saved as a `listing-moderated` notification in `GET /notifications` and sent as the `notification` socket event when the user is connected.
 
+### `wallet-adjusted`
+
+eCampusMart staff added money to the user's wallet or took money from it. This only happens after two Finance staff agree: one asks, another approves. It's sent once, after the money has moved. Staff's reason isn't included.
+
+| Field       | Meaning                                                   |
+| ----------- | --------------------------------------------------------- |
+| `reference` | The reference of the transaction in the user's wallet     |
+| `amount`    | The amount added or taken, in naira                       |
+| `direction` | `credit` (added) or `debit` (taken)                       |
+
+**Example:** title "Money added to your wallet", body "eCampusMart added ₦2,500.00 to your wallet." For a debit, "Money taken from your wallet", "eCampusMart deducted ₦2,500.00 from your wallet. Contact support if you have questions."
+
+**Opens:** the wallet. The transaction is in the wallet history with `description: "adjustment"` and `counterpartyName: "eCampusMart"`.
+
+The same event is also saved as a `wallet-adjusted` notification in `GET /notifications` and sent as the `notification` socket event when the user is connected.
+
 ## The Notifications screen
 
 Each user sees only their own notifications. All three routes need the Bearer token.
@@ -333,6 +349,7 @@ Show `title` and `body`, with `createdAt` as the time. Use `type` and `data` to 
 | `subscription-updated` | A store's plan changes (paid, failed, renewing, cancelled) | The store's owner                                 | `storeId`, `status`                                                | Same as the email, e.g. "Subscription will not renew", "Your subscription for Ada Cuts …"       |
 | `free-plan-ending`     | A store's free plan ends in 3 days, 1 day, or has ended    | The store's owner                                 | `storeId`, `stage` (`3d`, `1d` or `ended`)                         | Same as the email, e.g. "Your free plan ends tomorrow", "Your free plan for Ada Cuts ends on …" |
 | `listing-moderated`    | Staff hide, unhide or remove one of the user's listings     | The listing's owner                               | `kind`, `listingId`, `action` (`hidden`, `unhidden`, `removed`), `reason` | "Listing hidden", "Your listing "iPhone 12" was hidden by eCampusMart: …"                    |
+| `wallet-adjusted`      | Staff add money to or take money from the user's wallet    | The wallet owner                                  | `reference`, `amount`, `direction` (`credit` or `debit`)           | "Money added to your wallet", "eCampusMart added ₦2,500.00 to your wallet."                     |
 
 `review-pending` and `wallet-refunded` are reserved but not sent yet. Expired orders, and declined, withdrawn and expired offers, are pushed but not saved.
 

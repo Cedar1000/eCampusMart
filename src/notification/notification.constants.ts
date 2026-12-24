@@ -87,6 +87,14 @@ export type PushData =
       listingId: string;
       action: 'hidden' | 'unhidden' | 'removed';
       reason: string | null;
+    }
+  // eCampusMart staff added money to or took money from the wallet. The
+  // staff's reason isn't sent; the transaction is in the wallet history
+  | {
+      type: 'wallet-adjusted';
+      reference: string;
+      amount: number;
+      direction: 'credit' | 'debit';
     };
 
 export interface PushMessage {

@@ -22,6 +22,8 @@ export enum TransactionDescription {
   RESTOCK = 'restock',
   HOUSING_UPLOAD = 'housing-upload',
   STORE_SUBSCRIPTION = 'store-subscription',
+  // A manual credit or debit by eCampusMart staff (admin issue #17)
+  ADJUSTMENT = 'adjustment',
 }
 
 @Entity()
@@ -97,4 +99,8 @@ export class Transaction extends BaseEntity {
   @Index()
   @Column({ nullable: true, type: 'varchar' })
   payoutReference?: string | null;
+
+  // Adjustments only: the wallet adjustment that made this transaction
+  @Column({ nullable: true, type: 'uuid' })
+  relatedAdjustmentId?: string | null;
 }

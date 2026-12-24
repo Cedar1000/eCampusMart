@@ -23,6 +23,9 @@ export enum NotificationType {
   // Staff hid, unhid or removed one of the user's listings; data has kind,
   // listingId, action (hidden, unhidden or removed) and reason
   LISTING_MODERATED = 'listing-moderated',
+  // eCampusMart staff credited or debited the wallet (admin issue #17); data
+  // has reference, amount (naira) and direction (credit or debit)
+  WALLET_ADJUSTED = 'wallet-adjusted',
 }
 
 // What the app needs to open the notification's screen, e.g. { orderId } or
