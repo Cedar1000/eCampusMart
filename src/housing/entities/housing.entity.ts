@@ -23,6 +23,25 @@ export class Housing extends BaseEntity {
   @Column({ default: false })
   ownerSuspended: boolean;
 
+  // Set by staff (admin issue #14). Anything but 'visible' is hidden from
+  // everyone but the owner, who sees the reason. 'removed' can't be undone or
+  // changed by the owner
+  @Column({ type: 'varchar', default: 'visible' })
+  moderationStatus: 'visible' | 'hidden' | 'removed';
+
+  @Column({ type: 'text', nullable: true })
+  moderationReason: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  moderatedAt: Date | null;
+
+  // Which staff member: never sent to the app
+  @Column({ type: 'uuid', nullable: true, select: false })
+  moderatedById: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true, select: false })
+  moderatedByName: string | null;
+
   // Optional: some campuses have no areas set up
   @Column({ nullable: true })
   locationId?: string;

@@ -12,6 +12,7 @@ import { Repository } from 'typeorm';
 
 import { Product } from 'src/product/entities/product.entity';
 import { ProductStatus } from 'src/product/enums/product-status.enum';
+import { isPubliclyVisible } from 'src/suspension/listing-visibility';
 
 // Only an active product can be ordered. Guards run before validation, so the id
 // is checked here too
@@ -32,13 +33,16 @@ export class ActiveProductGuard implements CanActivate {
 
     const product = await this.productRepo.findOne({
       where: { id: productId },
-      select: ['id', 'status', 'ownerSuspended'],
+      select: ['id', 'status', 'ownerSuspended', 'moderationStatus'],
     });
 
     if (!product) throw new NotFoundException('Product not found');
 
-    // A suspended or banned seller's products can't be ordered
-    if (product.status !== ProductStatus.ACTIVE || product.ownerSuspended) {
+    // Nor can a suspended or banned seller's products, or hidden or removed ones
+    if (
+      product.status !== ProductStatus.ACTIVE ||
+      !isPubliclyVisible(product)
+    ) {
       throw new BadRequestException('This product is no longer available');
     }
 

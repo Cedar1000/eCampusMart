@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import type IQuery from 'interfaces/query.Interface';
 import { Service } from 'src/service/entities/service.entity';
 import { ServiceService } from 'src/service/service.service';
@@ -12,6 +14,8 @@ import {
   ListingSource,
   listingAnyOf,
   mediaOf,
+  MODERATION_COLUMNS,
+  moderationOf,
   orNull,
 } from '../listings/admin-listing';
 
@@ -26,7 +30,11 @@ const COLUMNS: Record<ListingSortKey, string> = {
 export class AdminServicesService implements ListingSource {
   readonly kind = 'service' as const;
 
-  constructor(private readonly serviceService: ServiceService) {}
+  constructor(
+    private readonly serviceService: ServiceService,
+    @InjectRepository(Service)
+    private readonly serviceRepo: Repository<Service>,
+  ) {}
 
   async find(query: ListingQuery): Promise<ListingPage> {
     const result = await this.serviceService.findAll(
@@ -37,6 +45,7 @@ export class AdminServicesService implements ListingSource {
         relations: 'images',
       },
       defined({
+        moderationStatus: query.moderationStatus,
         campusId: query.campusId,
         ownerId: query.userId,
         storeId: query.storeId,
@@ -65,6 +74,12 @@ export class AdminServicesService implements ListingSource {
       category: service.category?.name ?? null,
       condition: null,
       quantity: null,
+      moderation: moderationOf(
+        await this.serviceRepo.findOne({
+          where: { id },
+          select: [...MODERATION_COLUMNS],
+        }),
+      ),
       media: mediaOf(service.images),
     };
   }
@@ -81,6 +96,7 @@ export class AdminServicesService implements ListingSource {
       storeId: service.storeId ?? null,
       campusId: service.campusId ?? null,
       coverImage: coverOf(service.images),
+      moderationStatus: service.moderationStatus ?? 'visible',
       createdAt: service.createdAt,
     };
   }

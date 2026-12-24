@@ -23,6 +23,7 @@ export interface ListingRow {
   storeId: string | null;
   campusId: string | null;
   coverImage: string | null;
+  moderationStatus: (typeof MODERATION_STATUSES)[number];
   createdAt: Date;
 }
 
@@ -36,6 +37,7 @@ export interface ListingQuery {
   userId?: string;
   storeId?: string;
   search?: string;
+  moderationStatus?: (typeof MODERATION_STATUSES)[number];
   // Match nothing, for filters on data that doesn't exist yet
   nothing?: boolean;
 }
@@ -44,6 +46,45 @@ export interface ListingPage {
   count: number;
   rows: ListingRow[];
 }
+
+// The contract's ListingDetail.moderation: staff's last hide or removal
+export interface ListingModeration {
+  reason: string | null;
+  by: { id: string; name: string } | null;
+  at: Date | null;
+}
+
+type ModerationColumns = {
+  moderationStatus?: string;
+  moderationReason?: string | null;
+  moderatedAt?: Date | null;
+  moderatedById?: string | null;
+  moderatedByName?: string | null;
+};
+
+// The moderated-by columns aren't selected by default (the app never gets
+// them), so the admin detail asks for them
+export const MODERATION_COLUMNS = [
+  'id',
+  'moderationStatus',
+  'moderationReason',
+  'moderatedAt',
+  'moderatedById',
+  'moderatedByName',
+] as const;
+
+export const moderationOf = (
+  row: ModerationColumns | null,
+): ListingModeration | null =>
+  !row || !row.moderationStatus || row.moderationStatus === 'visible'
+    ? null
+    : {
+        reason: row.moderationReason ?? null,
+        by: row.moderatedById
+          ? { id: row.moderatedById, name: row.moderatedByName ?? '' }
+          : null,
+        at: row.moderatedAt ?? null,
+      };
 
 export interface ListingMedia {
   type: 'image' | 'video';
@@ -58,6 +99,7 @@ export interface ListingDetailRow extends ListingRow {
   condition: 'brand-new' | 'fairly-used' | null;
   quantity: number | null;
   media: ListingMedia[];
+  moderation: ListingModeration | null;
 }
 
 // Each kind's listing lookup, used by AdminListingsService

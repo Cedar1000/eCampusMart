@@ -41,6 +41,8 @@ const setup = ({
     manager,
     findOne: jest.fn().mockResolvedValue(current),
     findOneBy: jest.fn().mockResolvedValue(current),
+    // Not a removed listing (admin issue #14)
+    existsBy: jest.fn().mockResolvedValue(false),
     save: jest.fn((row: object) => Promise.resolve(row)),
   };
   const dataSource = {

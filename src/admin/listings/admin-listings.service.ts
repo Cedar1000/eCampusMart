@@ -99,11 +99,8 @@ export class AdminListingsService {
     const { page, limit } = pageOf(dto);
     const sort = parseSort(dto.sort, LISTING_SORTS);
 
-    // Hiding and removing arrive with admin issue #14, and reports with #18:
-    // until then every listing is visible and none has an open report
-    const nothing =
-      (!!dto.moderationStatus && dto.moderationStatus !== 'visible') ||
-      dto.reported === true;
+    // Reports arrive with admin issue #18: until then none has an open report
+    const nothing = dto.reported === true;
 
     const sources = this.sources.filter(
       (source) => !dto.kind || dto.kind === source.kind,
@@ -121,6 +118,7 @@ export class AdminListingsService {
           userId: dto.userId,
           storeId: dto.storeId,
           search: dto.search,
+          moderationStatus: dto.moderationStatus,
           nothing,
         }),
       ),
@@ -143,7 +141,15 @@ export class AdminListingsService {
     const row = await source?.get(id);
     if (!row) throw notFound(`No ${kind} listing with that ID`);
 
-    const { description, category, condition, quantity, media, ...base } = row;
+    const {
+      description,
+      category,
+      condition,
+      quantity,
+      media,
+      moderation,
+      ...base
+    } = row;
     const [summary] = await this.summaries([base]);
 
     return {
@@ -156,8 +162,7 @@ export class AdminListingsService {
         condition,
         quantity,
         media,
-        // Hiding and removing arrive with admin issue #14
-        moderation: null,
+        moderation,
         // Listing fees aren't linked to the listing they paid for yet
         listingFeeTransactionId: null,
       },
@@ -178,7 +183,6 @@ export class AdminListingsService {
 
     return rows.map(({ userId, storeId, campusId, ...row }) => ({
       ...row,
-      moderationStatus: 'visible',
       owner: !storeId
         ? userParty(userId, users)
         : row.kind === 'product'

@@ -15,7 +15,10 @@ import { SERVICE_QUE, SERVICE_STORE_COUNT_JOB } from './service.constant';
 import { ServiceViewService } from 'src/service-view/service-view.service';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
 import { toMediaColumns } from 'src/common/listing-media/listing-media';
-import { VISIBLE_LISTINGS } from 'src/suspension/listing-visibility';
+import {
+  VISIBLE_LISTINGS,
+  assertNotRemoved,
+} from 'src/suspension/listing-visibility';
 
 interface ServiceStoreCountJobData {
   storeId: string;
@@ -106,11 +109,21 @@ export class ServiceService {
     );
   }
 
+  // An owner can't change, restock or delete a listing staff removed
+  private async assertEditable(id: string) {
+    const removed = await this.serviceRepo.existsBy({
+      id,
+      moderationStatus: 'removed',
+    });
+    if (removed) assertNotRemoved({ moderationStatus: 'removed' });
+  }
+
   async findOne(id: string, query: IQuery) {
     return await factory.getOne(this.serviceRepo, id, query);
   }
 
   async update(id: string, updateServiceDto: UpdateServiceDto) {
+    await this.assertEditable(id);
     const { images, ...serviceData } = updateServiceDto;
 
     const data = await factory.updateOne(this.serviceRepo, id, serviceData);
@@ -132,10 +145,11 @@ export class ServiceService {
   async remove(id: string) {
     const service = await this.serviceRepo.findOne({
       where: { id },
-      select: ['id', 'storeId'],
+      select: ['id', 'storeId', 'moderationStatus'],
     });
 
     if (!service) throw new NotFoundException('No resource with that ID');
+    assertNotRemoved(service);
 
     await this.listingCleanupService.deleteListings('service', { id });
 

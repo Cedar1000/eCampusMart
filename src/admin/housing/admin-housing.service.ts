@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import type IQuery from 'interfaces/query.Interface';
 import { Housing } from 'src/housing/entities/housing.entity';
 import { HousingService } from 'src/housing/housing.service';
@@ -12,6 +14,8 @@ import {
   ListingSource,
   listingAnyOf,
   mediaOf,
+  MODERATION_COLUMNS,
+  moderationOf,
   orNull,
 } from '../listings/admin-listing';
 
@@ -26,7 +30,11 @@ const COLUMNS: Record<ListingSortKey, string> = {
 export class AdminHousingService implements ListingSource {
   readonly kind = 'housing' as const;
 
-  constructor(private readonly housingService: HousingService) {}
+  constructor(
+    private readonly housingService: HousingService,
+    @InjectRepository(Housing)
+    private readonly housingRepo: Repository<Housing>,
+  ) {}
 
   async find(query: ListingQuery): Promise<ListingPage> {
     // Housing has no store, so a store filter matches none
@@ -39,7 +47,11 @@ export class AdminHousingService implements ListingSource {
         sort: factorySort(COLUMNS[query.sort.key], query.sort.descending),
         relations: 'images',
       },
-      defined({ campusId: query.campusId, userId: query.userId }),
+      defined({
+        moderationStatus: query.moderationStatus,
+        campusId: query.campusId,
+        userId: query.userId,
+      }),
       listingAnyOf(COLUMNS.title, { ...query, nothing }),
     );
 
@@ -63,6 +75,12 @@ export class AdminHousingService implements ListingSource {
       category: housing.houseType ?? null,
       condition: null,
       quantity: null,
+      moderation: moderationOf(
+        await this.housingRepo.findOne({
+          where: { id },
+          select: [...MODERATION_COLUMNS],
+        }),
+      ),
       media: mediaOf(housing.images),
     };
   }
@@ -79,6 +97,7 @@ export class AdminHousingService implements ListingSource {
       storeId: null,
       campusId: housing.campusId,
       coverImage: coverOf(housing.images),
+      moderationStatus: housing.moderationStatus ?? 'visible',
       createdAt: housing.createdAt,
     };
   }

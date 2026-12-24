@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import type IQuery from 'interfaces/query.Interface';
 import { Product } from 'src/product/entities/product.entity';
 import { ProductService } from 'src/product/product.service';
@@ -12,6 +14,8 @@ import {
   ListingSource,
   listingAnyOf,
   mediaOf,
+  MODERATION_COLUMNS,
+  moderationOf,
   orNull,
 } from '../listings/admin-listing';
 
@@ -26,7 +30,11 @@ const COLUMNS: Record<ListingSortKey, string> = {
 export class AdminProductsService implements ListingSource {
   readonly kind = 'product' as const;
 
-  constructor(private readonly productService: ProductService) {}
+  constructor(
+    private readonly productService: ProductService,
+    @InjectRepository(Product)
+    private readonly productRepo: Repository<Product>,
+  ) {}
 
   async find(query: ListingQuery): Promise<ListingPage> {
     const result = await this.productService.findAll(
@@ -37,6 +45,7 @@ export class AdminProductsService implements ListingSource {
         relations: 'images',
       },
       defined({
+        moderationStatus: query.moderationStatus,
         campusId: query.campusId,
         userId: query.userId,
         storeId: query.storeId,
@@ -65,6 +74,12 @@ export class AdminProductsService implements ListingSource {
       category: product.category?.name ?? null,
       condition: product.condition ?? null,
       quantity: product.quantity ?? null,
+      moderation: moderationOf(
+        await this.productRepo.findOne({
+          where: { id },
+          select: [...MODERATION_COLUMNS],
+        }),
+      ),
       media: mediaOf(product.images),
     };
   }
@@ -81,6 +96,7 @@ export class AdminProductsService implements ListingSource {
       storeId: product.storeId ?? null,
       campusId: product.campusId,
       coverImage: coverOf(product.images),
+      moderationStatus: product.moderationStatus ?? 'visible',
       createdAt: product.createdAt,
     };
   }

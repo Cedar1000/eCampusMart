@@ -1,10 +1,11 @@
 import { HttpStatus } from '@nestjs/common';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsDateString,
   IsInt,
   IsOptional,
   IsString,
+  Length,
   Matches,
   Max,
   MaxLength,
@@ -215,3 +216,14 @@ export const compareBy =
 // Kobo from a naira numeric column, which Postgres returns as text
 export const nairaToKobo = (naira: number | string | null | undefined) =>
   naira === null || naira === undefined ? 0 : Math.round(Number(naira) * 100);
+
+// The contract's Reason, for actions that take only a reason: why, kept in
+// the audit log
+export class ActionReasonDto {
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @IsString()
+  @Length(10, 1000)
+  reason!: string;
+}
