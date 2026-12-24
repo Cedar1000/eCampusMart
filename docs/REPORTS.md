@@ -85,6 +85,23 @@ that in the confirmation for a message report.
 
 Suspended and banned users get the usual `403` (see [ACCOUNT-SUSPENSION.md](ACCOUNT-SUSPENSION.md)).
 
+## After a decision
+
+Moderators decide each report in the admin back office's reports queue (admin issue #21). Other
+waiting reports on the same thing are usually decided with it.
+
+- **The reporter** gets a `report-reviewed` push and notification ("Thanks for your report"). It
+  never says what was done. See [NOTIFICATIONS.md](NOTIFICATIONS.md#report-reviewed).
+- **The person reported** may be:
+  - **warned:** an `account-warned` push and notification, in standard words;
+  - **suspended or banned:** see [ACCOUNT-SUSPENSION.md](ACCOUNT-SUSPENSION.md).
+- **A listing** may be hidden or removed: see [LISTING-MODERATION.md](LISTING-MODERATION.md).
+- **A review** may be removed: it disappears from `GET /review`, and the store's or user's
+  `ratingsCount` and `ratingsAverage` are recounted without it.
+- **A message** may be removed: it stays in the chat with `isDeleted: true`, and `content` and
+  `media` come back `null`, in the message list and as a chat's `lastMessage`. Show "This message
+  was removed".
+
 ## What moderators get
 
 What was reported is copied into the report when it's made: the listing's title or the user's or

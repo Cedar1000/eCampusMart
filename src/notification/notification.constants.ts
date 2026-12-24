@@ -95,6 +95,14 @@ export type PushData =
       reference: string;
       amount: number;
       direction: 'credit' | 'debit';
+    }
+  // A report the user made was decided. Never says what was done
+  | { type: 'report-reviewed'; reportId: string }
+  // Staff warned the user after a report about something of theirs
+  | {
+      type: 'account-warned';
+      reportId: string;
+      about: 'listing' | 'message' | 'review' | 'account';
     };
 
 export interface PushMessage {

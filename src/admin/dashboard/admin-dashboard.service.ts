@@ -29,6 +29,7 @@ import { Wallet } from 'src/wallet/entities/wallet.entity';
 import { Staff, StaffRole } from '../entities/staff.entity';
 import { lateAlternatives } from '../orders/admin-orders.service';
 import { WalletAdjustment } from '../wallet-adjustments/wallet-adjustment.entity';
+import { Report } from 'src/report/entities/report.entity';
 
 export class DashboardQueryDto {
   @IsOptional()
@@ -94,6 +95,7 @@ export class AdminDashboardService {
     private readonly supportRepo: Repository<SupportConversation>,
     @InjectRepository(WalletAdjustment)
     private readonly adjustmentRepo: Repository<WalletAdjustment>,
+    @InjectRepository(Report) private readonly reportRepo: Repository<Report>,
   ) {}
 
   async get(staff: Pick<Staff, 'role'>, dto: DashboardQueryDto) {
@@ -124,6 +126,8 @@ export class AdminDashboardService {
       lateOrders,
       payoutsAwaitingApproval,
       pendingApprovals,
+      openReports,
+      overdueReports,
     ] = await Promise.all([
       this.userRepo.countBy({ createdAt: today, ...this.userCampus(campus) }),
       this.newListings(today, campus),
@@ -215,10 +219,25 @@ export class AdminDashboardService {
           ...this.supportCampus(campus),
         }),
       ),
+      // Reports from users waiting for a decision, and those past their
+      // deadline. A campus is the reported person's
+      only('reports', () =>
+        this.reportRepo.countBy({
+          status: 'open',
+          ...this.reportCampus(campus),
+        }),
+      ),
+      only('reports', () =>
+        this.reportRepo.countBy({
+          status: 'open',
+          dueAt: LessThan(now),
+          ...this.reportCampus(campus),
+        }),
+      ),
     ]);
 
-    // Reports, flags and reconciliation don't exist yet: 0 for the roles
-    // that will act on them, null for the others
+    // Flags and reconciliation don't exist yet: 0 for the roles that will
+    // act on them, null for the others
     const notYet = (area: Area) => (can(area) ? 0 : null);
 
     return {
@@ -235,8 +254,8 @@ export class AdminDashboardService {
           withdrawalsKobo,
         },
         attention: {
-          openReports: notYet('reports'),
-          overdueReports: notYet('reports'),
+          openReports,
+          overdueReports,
           openFlags: notYet('flags'),
           unassignedSupport,
           openSupport,
@@ -305,6 +324,16 @@ export class AdminDashboardService {
       walletId: Raw(
         (alias) =>
           `CAST(${alias} AS text) IN (SELECT CAST("id" AS text) FROM "${wallets}" WHERE "userId" IN (${this.usersOn()}))`,
+        { dashCampusId: campusId },
+      ),
+    };
+  }
+
+  private reportCampus(campusId?: string) {
+    if (!campusId) return {};
+    return {
+      againstUserId: Raw(
+        (alias) => `CAST(${alias} AS text) IN (${this.usersOn()})`,
         { dashCampusId: campusId },
       ),
     };

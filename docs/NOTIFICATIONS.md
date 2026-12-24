@@ -281,6 +281,35 @@ eCampusMart staff added money to the user's wallet or took money from it. This o
 
 The same event is also saved as a `wallet-adjusted` notification in `GET /notifications` and sent as the `notification` socket event when the user is connected.
 
+### `report-reviewed`
+
+A report the user made was decided by eCampusMart's moderators. It never says what was done, and the app shouldn't either. See [REPORTS.md](REPORTS.md).
+
+| Field      | Meaning           |
+| ---------- | ----------------- |
+| `reportId` | The user's report |
+
+**Example:** title "Thanks for your report", body "We've reviewed your report. Thanks for helping keep eCampusMart safe."
+
+**Opens:** nothing in particular; the Notifications screen is enough.
+
+The same event is also saved as a `report-reviewed` notification in `GET /notifications` and sent as the `notification` socket event when the user is connected.
+
+### `account-warned`
+
+eCampusMart's moderators warned the user after a report about something of theirs. The wording is standard; the moderator's reason isn't included.
+
+| Field      | Meaning                                                          |
+| ---------- | ---------------------------------------------------------------- |
+| `reportId` | The report it was decided on                                     |
+| `about`    | `listing`, `message`, `review` or `account`: what was reported    |
+
+**Example:** title "A warning from eCampusMart", body "We received a report about your listing "iPhone 12" and found it breaks eCampusMart's community rules. Please follow the rules: repeated problems can lead to your account being suspended." For a message, "a message you sent"; a review, "a review you wrote"; an account, "your account".
+
+**Opens:** nothing in particular; the Notifications screen is enough.
+
+The same event is also saved as an `account-warned` notification in `GET /notifications` and sent as the `notification` socket event when the user is connected.
+
 ## The Notifications screen
 
 Each user sees only their own notifications. All three routes need the Bearer token.
@@ -350,6 +379,8 @@ Show `title` and `body`, with `createdAt` as the time. Use `type` and `data` to 
 | `free-plan-ending`     | A store's free plan ends in 3 days, 1 day, or has ended    | The store's owner                                 | `storeId`, `stage` (`3d`, `1d` or `ended`)                         | Same as the email, e.g. "Your free plan ends tomorrow", "Your free plan for Ada Cuts ends on …" |
 | `listing-moderated`    | Staff hide, unhide or remove one of the user's listings     | The listing's owner                               | `kind`, `listingId`, `action` (`hidden`, `unhidden`, `removed`), `reason` | "Listing hidden", "Your listing "iPhone 12" was hidden by eCampusMart: …"                    |
 | `wallet-adjusted`      | Staff add money to or take money from the user's wallet    | The wallet owner                                  | `reference`, `amount`, `direction` (`credit` or `debit`)           | "Money added to your wallet", "eCampusMart added ₦2,500.00 to your wallet."                     |
+| `report-reviewed`      | A report the user made was decided                         | The reporter                                      | `reportId`                                                         | "Thanks for your report", "We've reviewed your report. …"                                       |
+| `account-warned`       | Staff warned the user after a report                       | The person reported                               | `reportId`, `about` (`listing`, `message`, `review`, `account`)    | "A warning from eCampusMart", "We received a report about your listing …"                       |
 
 `review-pending` and `wallet-refunded` are reserved but not sent yet. Expired orders, and declined, withdrawn and expired offers, are pushed but not saved.
 

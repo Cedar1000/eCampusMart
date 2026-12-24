@@ -107,6 +107,11 @@ export const inboxSearch = (participantId: string, search: string) => {
   );
 };
 
+// A message staff removed after a report (admin issue #21) stays in the chat,
+// marked isDeleted, without its text or media
+export const withoutRemoved = (message: Message): Message =>
+  message.isDeleted ? { ...message, content: null, media: null } : message;
+
 @Injectable()
 export class ChatService {
   constructor(
@@ -436,7 +441,7 @@ export class ChatService {
           clearedAt &&
           lastMessage.createdAt <= new Date(clearedAt)
             ? null
-            : lastMessage,
+            : lastMessage && withoutRemoved(lastMessage),
         recipient: (recipientId && recipients.get(recipientId)) || null,
       };
     });
@@ -461,10 +466,12 @@ export class ChatService {
 
     const clearedAt = this.clearedAtFor(conversation, ownIds);
 
-    return factory.getAll(this.messageRepo, query, {
+    const result = await factory.getAll(this.messageRepo, query, {
       conversationId,
       ...(clearedAt && { createdAt: MoreThan(clearedAt) }),
     });
+    result.data = (result.data as Message[]).map(withoutRemoved);
+    return result;
   }
 
   // Hides the conversation's messages so far from the user and their stores in it.

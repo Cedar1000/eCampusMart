@@ -14,7 +14,8 @@ import type { AuditActor } from '../audit/admin-audit.service';
 import type { ListingKind } from './admin-listing';
 import { AdminListingsService } from './admin-listings.service';
 
-type Action = 'hide' | 'unhide' | 'remove';
+export type ListingAction = 'hide' | 'unhide' | 'remove';
+type Action = ListingAction;
 
 const ENTITY = { product: Product, service: Service, housing: Housing };
 
@@ -103,51 +104,8 @@ export class AdminListingActionsService {
     reason: string,
     actor: AuditActor,
   ) {
-    const rule = RULES[action];
-
     const { listing, auditLogId } = await this.dataSource.transaction(
-      async (manager) => {
-        const listing = await this.lock(manager, kind, id);
-        if (!rule.from.includes(listing.moderationStatus)) {
-          throw new AdminError(
-            HttpStatus.CONFLICT,
-            'INVALID_STATE',
-            `This ${KIND_NAMES[kind]} ${rule.refused}`,
-          );
-        }
-
-        const visible = rule.to === 'visible';
-        await manager.update(
-          ENTITY[kind],
-          { id },
-          {
-            moderationStatus: rule.to,
-            moderationReason: visible ? null : reason,
-            moderatedAt: visible ? null : new Date(),
-            moderatedById: visible ? null : actor.staff.id,
-            moderatedByName: visible ? null : actor.staff.name.slice(0, 120),
-          },
-        );
-
-        const auditLogId = await this.audit.record(
-          actor,
-          {
-            action: `listing.${action}`,
-            target: { type: 'listing', id, label: listing.title },
-            reason,
-            before: {
-              kind,
-              moderationStatus: listing.moderationStatus,
-              ...(listing.moderationReason
-                ? { reason: listing.moderationReason }
-                : {}),
-            },
-            after: { kind, moderationStatus: rule.to },
-          },
-          manager,
-        );
-        return { listing, auditLogId };
-      },
+      (manager) => this.actWith(manager, action, kind, id, reason, actor),
     );
 
     await this.tellSeller(action, kind, listing, reason);
@@ -160,6 +118,60 @@ export class AdminListingActionsService {
       auditLogId,
       data,
     };
+  }
+
+  // The change and its audit entry in the caller's transaction, also used
+  // when a report is decided (admin issue #21). Call tellSeller after the
+  // commit
+  async actWith(
+    manager: EntityManager,
+    action: Action,
+    kind: ListingKind,
+    id: string,
+    reason: string,
+    actor: AuditActor,
+  ) {
+    const rule = RULES[action];
+    const listing = await this.lock(manager, kind, id);
+    if (!rule.from.includes(listing.moderationStatus)) {
+      throw new AdminError(
+        HttpStatus.CONFLICT,
+        'INVALID_STATE',
+        `This ${KIND_NAMES[kind]} ${rule.refused}`,
+      );
+    }
+
+    const visible = rule.to === 'visible';
+    await manager.update(
+      ENTITY[kind],
+      { id },
+      {
+        moderationStatus: rule.to,
+        moderationReason: visible ? null : reason,
+        moderatedAt: visible ? null : new Date(),
+        moderatedById: visible ? null : actor.staff.id,
+        moderatedByName: visible ? null : actor.staff.name.slice(0, 120),
+      },
+    );
+
+    const auditLogId = await this.audit.record(
+      actor,
+      {
+        action: `listing.${action}`,
+        target: { type: 'listing', id, label: listing.title },
+        reason,
+        before: {
+          kind,
+          moderationStatus: listing.moderationStatus,
+          ...(listing.moderationReason
+            ? { reason: listing.moderationReason }
+            : {}),
+        },
+        after: { kind, moderationStatus: rule.to },
+      },
+      manager,
+    );
+    return { listing, auditLogId };
   }
 
   // The listing row, locked until the transaction ends, so two moderators
@@ -201,7 +213,7 @@ export class AdminListingActionsService {
   }
 
   // A saved notification and a push. Never fails the action
-  private async tellSeller(
+  async tellSeller(
     action: Action,
     kind: ListingKind,
     listing: Locked,

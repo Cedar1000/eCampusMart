@@ -75,39 +75,8 @@ export class AdminUserActionsService {
       throw validationFailed('until must be in the future');
     }
 
-    const { name, auditLogId } = await this.dataSource.transaction(
-      async (manager) => {
-        const user = await this.lock(manager, id);
-        const current = await this.suspensions.current(id, manager);
-        if (current) {
-          throw invalidState(
-            `${fullName(user)} is already ${current.kind === 'ban' ? 'banned' : 'suspended'}`,
-          );
-        }
-
-        const row = await this.restrict(manager, user, 'suspension', actor, {
-          reason: dto.reason,
-          until,
-          messageToUser: dto.messageToUser || null,
-        });
-
-        const auditLogId = await this.audit.record(
-          actor,
-          {
-            action: 'user.suspend',
-            target: { type: 'user', id, label: fullName(user) },
-            reason: dto.reason,
-            before: { accountStatus: user.accountStatus ?? 'active' },
-            after: {
-              accountStatus: 'suspended',
-              until: row.until,
-              messageToUser: row.messageToUser,
-            },
-          },
-          manager,
-        );
-        return { name: fullName(user), auditLogId };
-      },
+    const { name, auditLogId } = await this.dataSource.transaction((manager) =>
+      this.suspendWith(manager, id, { ...dto, until }, actor),
     );
 
     await this.endSessions(id);
@@ -118,6 +87,46 @@ export class AdminUserActionsService {
         ? `${name} is suspended until ${until.toISOString()}`
         : `${name} is suspended until the suspension is lifted`,
     );
+  }
+
+  // The suspension in the caller's transaction, also used when a report is
+  // decided (admin issue #21). Call endSessions after the commit
+  async suspendWith(
+    manager: EntityManager,
+    id: string,
+    dto: { reason: string; until: Date | null; messageToUser?: string | null },
+    actor: AuditActor,
+  ) {
+    const user = await this.lock(manager, id);
+    const current = await this.suspensions.current(id, manager);
+    if (current) {
+      throw invalidState(
+        `${fullName(user)} is already ${current.kind === 'ban' ? 'banned' : 'suspended'}`,
+      );
+    }
+
+    const row = await this.restrict(manager, user, 'suspension', actor, {
+      reason: dto.reason,
+      until: dto.until,
+      messageToUser: dto.messageToUser || null,
+    });
+
+    const auditLogId = await this.audit.record(
+      actor,
+      {
+        action: 'user.suspend',
+        target: { type: 'user', id, label: fullName(user) },
+        reason: dto.reason,
+        before: { accountStatus: user.accountStatus ?? 'active' },
+        after: {
+          accountStatus: 'suspended',
+          until: row.until,
+          messageToUser: row.messageToUser,
+        },
+      },
+      manager,
+    );
+    return { name: fullName(user), auditLogId };
   }
 
   async unsuspend(id: string, dto: UserActionReasonDto, actor: AuditActor) {
@@ -154,47 +163,56 @@ export class AdminUserActionsService {
   // A suspension with no end. A current suspension is replaced. Their NIN
   // check stays verified, so the NIN can't be verified on another account
   async ban(id: string, dto: UserActionReasonDto, actor: AuditActor) {
-    const { name, auditLogId } = await this.dataSource.transaction(
-      async (manager) => {
-        const user = await this.lock(manager, id);
-
-        const current = await this.suspensions.current(id, manager);
-
-        if (current?.kind === 'ban') {
-          throw invalidState(`${fullName(user)} is already banned`);
-        }
-
-        if (current) {
-          await this.lift(manager, current, actor, 'Replaced by a ban');
-        }
-
-        await this.restrict(manager, user, 'ban', actor, {
-          reason: dto.reason,
-          until: null,
-          messageToUser: null,
-        });
-
-        const auditLogId = await this.audit.record(
-          actor,
-          {
-            action: 'user.ban',
-            target: { type: 'user', id, label: fullName(user) },
-            reason: dto.reason,
-            before: {
-              accountStatus: current ? 'suspended' : 'active',
-              ...(current ? { until: current.until } : {}),
-            },
-            after: { accountStatus: 'banned' },
-          },
-          manager,
-        );
-        return { name: fullName(user), auditLogId };
-      },
+    const { name, auditLogId } = await this.dataSource.transaction((manager) =>
+      this.banWith(manager, id, dto.reason, actor),
     );
 
     await this.endSessions(id);
 
     return this.answer(id, auditLogId, `${name} is banned`);
+  }
+
+  // The ban in the caller's transaction, also used when a report is decided
+  // (admin issue #21). Call endSessions after the commit
+  async banWith(
+    manager: EntityManager,
+    id: string,
+    reason: string,
+    actor: AuditActor,
+  ) {
+    const user = await this.lock(manager, id);
+
+    const current = await this.suspensions.current(id, manager);
+
+    if (current?.kind === 'ban') {
+      throw invalidState(`${fullName(user)} is already banned`);
+    }
+
+    if (current) {
+      await this.lift(manager, current, actor, 'Replaced by a ban');
+    }
+
+    await this.restrict(manager, user, 'ban', actor, {
+      reason,
+      until: null,
+      messageToUser: null,
+    });
+
+    const auditLogId = await this.audit.record(
+      actor,
+      {
+        action: 'user.ban',
+        target: { type: 'user', id, label: fullName(user) },
+        reason,
+        before: {
+          accountStatus: current ? 'suspended' : 'active',
+          ...(current ? { until: current.until } : {}),
+        },
+        after: { accountStatus: 'banned' },
+      },
+      manager,
+    );
+    return { name: fullName(user), auditLogId };
   }
 
   async unban(id: string, dto: UserActionReasonDto, actor: AuditActor) {
@@ -355,7 +373,7 @@ export class AdminUserActionsService {
   }
 
   // After the commit: close their sockets and stop pushes, like logging out
-  private async endSessions(userId: string) {
+  async endSessions(userId: string) {
     await this.dataSource.manager.delete(PushToken, { userId });
     this.chatGateway.disconnectUser(userId);
   }

@@ -26,6 +26,12 @@ export enum NotificationType {
   // eCampusMart staff credited or debited the wallet (admin issue #17); data
   // has reference, amount (naira) and direction (credit or debit)
   WALLET_ADJUSTED = 'wallet-adjusted',
+  // A report the user made was decided (admin issue #21). Never says what
+  // was done; data has reportId
+  REPORT_REVIEWED = 'report-reviewed',
+  // Staff warned the user after a report (admin issue #21); data has
+  // reportId and about (listing, message, review or account)
+  ACCOUNT_WARNED = 'account-warned',
 }
 
 // What the app needs to open the notification's screen, e.g. { orderId } or

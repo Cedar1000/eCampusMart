@@ -11,6 +11,7 @@ import { Service } from 'src/service/entities/service.entity';
 import { SupportConversation } from 'src/support/entities/support-conversation.entity';
 import { Wallet } from 'src/wallet/entities/wallet.entity';
 import { Report } from 'src/report/entities/report.entity';
+import { UserWarning } from './user-warning.entity';
 import { SuspensionService } from 'src/suspension/suspension.service';
 import type { UserSuspension } from 'src/suspension/user-suspension.entity';
 import { notFound } from '../admin-errors';
@@ -136,6 +137,8 @@ export class AdminUsersService {
     private readonly housingRepo: Repository<Housing>,
     @InjectRepository(Order) private readonly orderRepo: Repository<Order>,
     @InjectRepository(Report) private readonly reportRepo: Repository<Report>,
+    @InjectRepository(UserWarning)
+    private readonly warningRepo: Repository<UserWarning>,
     @InjectRepository(SupportConversation)
     private readonly supportRepo: Repository<SupportConversation>,
     private readonly refs: AdminRefsService,
@@ -255,6 +258,7 @@ export class AdminUsersService {
       supportConversations,
       reportsAgainst,
       reportsMade,
+      warnings,
     ] = await Promise.all([
       this.productRepo.countBy({ userId }),
       this.serviceRepo.countBy({ ownerId: userId }),
@@ -271,6 +275,7 @@ export class AdminUsersService {
       // Every report, decided or not: against them or one of their stores
       this.reportRepo.countBy({ againstUserId: userId }),
       this.reportRepo.countBy({ reporterId: userId }),
+      this.warningRepo.countBy({ userId }),
     ]);
 
     return {
@@ -280,8 +285,8 @@ export class AdminUsersService {
       cancelledOrders,
       reportsAgainst,
       reportsMade,
-      // Warnings and notes arrive with their own issues
-      warnings: 0,
+      warnings,
+      // Notes arrive with their own issue
       supportConversations,
       notes: 0,
     };
