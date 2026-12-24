@@ -50,6 +50,7 @@ import { OfferModule } from './offer/offer.module';
 import { OrderModule } from './order/order.module';
 import { NotificationModule } from './notification/notification.module';
 import { ReviewModule } from './review/review.module';
+import { ReportModule } from './report/report.module';
 import { BankAccountModule } from './bank-account/bank-account.module';
 import { KycModule } from './kyc/kyc.module';
 import { AdminModule } from './admin/admin.module';
@@ -98,6 +99,7 @@ import { SupportModule } from './support/support.module';
     OrderModule,
     NotificationModule,
     ReviewModule,
+    ReportModule,
     BankAccountModule,
     KycModule,
     AdminModule,

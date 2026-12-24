@@ -12,6 +12,7 @@ import {
 } from 'class-validator';
 import { In, IsNull, Not, Repository } from 'typeorm';
 import { Order } from 'src/order/entities/order.entity';
+import { Report } from 'src/report/entities/report.entity';
 import { ProductCategory } from 'src/product-category/entities/product-category.entity';
 import { Product } from 'src/product/entities/product.entity';
 import { ServiceCategory } from 'src/service-category/entities/service-category.entity';
@@ -164,6 +165,7 @@ export class AdminStoresService {
     @InjectRepository(ServiceCategory)
     private readonly serviceCategoryRepo: Repository<ServiceCategory>,
     @InjectRepository(Order) private readonly orderRepo: Repository<Order>,
+    @InjectRepository(Report) private readonly reportRepo: Repository<Report>,
   ) {}
 
   // The customer 360 for one store (getStore)
@@ -199,8 +201,12 @@ export class AdminStoresService {
         ratingsCount: store.ratingsCount ?? 0,
         closed: await this.closedOf(kind, id),
         subscriptionHistory: history,
-        // Reports arrive with admin issue #18
-        counts: { orders, reportsAgainst: 0 },
+        // Every report, decided or not, on the store, its listings, its
+        // messages and its reviews
+        counts: {
+          orders,
+          reportsAgainst: await this.reportRepo.countBy({ ownerId: id }),
+        },
       },
     };
   }

@@ -10,6 +10,7 @@ import { Product } from 'src/product/entities/product.entity';
 import { Service } from 'src/service/entities/service.entity';
 import { SupportConversation } from 'src/support/entities/support-conversation.entity';
 import { Wallet } from 'src/wallet/entities/wallet.entity';
+import { Report } from 'src/report/entities/report.entity';
 import { SuspensionService } from 'src/suspension/suspension.service';
 import type { UserSuspension } from 'src/suspension/user-suspension.entity';
 import { notFound } from '../admin-errors';
@@ -134,6 +135,7 @@ export class AdminUsersService {
     @InjectRepository(Housing)
     private readonly housingRepo: Repository<Housing>,
     @InjectRepository(Order) private readonly orderRepo: Repository<Order>,
+    @InjectRepository(Report) private readonly reportRepo: Repository<Report>,
     @InjectRepository(SupportConversation)
     private readonly supportRepo: Repository<SupportConversation>,
     private readonly refs: AdminRefsService,
@@ -251,6 +253,8 @@ export class AdminUsersService {
       ordersAsSeller,
       cancelledOrders,
       supportConversations,
+      reportsAgainst,
+      reportsMade,
     ] = await Promise.all([
       this.productRepo.countBy({ userId }),
       this.serviceRepo.countBy({ ownerId: userId }),
@@ -264,6 +268,9 @@ export class AdminUsersService {
         ],
       }),
       this.supportRepo.countBy({ userId }),
+      // Every report, decided or not: against them or one of their stores
+      this.reportRepo.countBy({ againstUserId: userId }),
+      this.reportRepo.countBy({ reporterId: userId }),
     ]);
 
     return {
@@ -271,9 +278,9 @@ export class AdminUsersService {
       ordersAsBuyer,
       ordersAsSeller,
       cancelledOrders,
-      // Reports, warnings and notes arrive with their own issues
-      reportsAgainst: 0,
-      reportsMade: 0,
+      reportsAgainst,
+      reportsMade,
+      // Warnings and notes arrive with their own issues
       warnings: 0,
       supportConversations,
       notes: 0,

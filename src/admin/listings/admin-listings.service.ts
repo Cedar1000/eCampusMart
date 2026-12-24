@@ -1,4 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Report } from 'src/report/entities/report.entity';
 import { notFound } from '../admin-errors';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsUUID } from 'class-validator';
@@ -91,6 +94,7 @@ export class AdminListingsService {
     services: AdminServicesService,
     housing: AdminHousingService,
     private readonly refs: AdminRefsService,
+    @InjectRepository(Report) private readonly reportRepo: Repository<Report>,
   ) {
     this.sources = [products, services, housing];
   }
@@ -98,9 +102,6 @@ export class AdminListingsService {
   async list(dto: ListListingsDto) {
     const { page, limit } = pageOf(dto);
     const sort = parseSort(dto.sort, LISTING_SORTS);
-
-    // Reports arrive with admin issue #18: until then none has an open report
-    const nothing = dto.reported === true;
 
     const sources = this.sources.filter(
       (source) => !dto.kind || dto.kind === source.kind,
@@ -119,7 +120,7 @@ export class AdminListingsService {
           storeId: dto.storeId,
           search: dto.search,
           moderationStatus: dto.moderationStatus,
-          nothing,
+          reported: dto.reported === true,
         }),
       ),
     );
@@ -170,16 +171,20 @@ export class AdminListingsService {
   }
 
   private async summaries(rows: ListingRow[]): Promise<ListingSummary[]> {
-    const [users, productStores, serviceStores, campuses] = await Promise.all([
-      this.refs.users(rows.filter((row) => !row.storeId).map((r) => r.userId)),
-      this.refs.productStores(
-        rows.filter((r) => r.kind === 'product').map((r) => r.storeId),
-      ),
-      this.refs.serviceStores(
-        rows.filter((r) => r.kind === 'service').map((r) => r.storeId),
-      ),
-      this.refs.campuses(rows.map((row) => row.campusId)),
-    ]);
+    const [users, productStores, serviceStores, campuses, reports] =
+      await Promise.all([
+        this.refs.users(
+          rows.filter((row) => !row.storeId).map((r) => r.userId),
+        ),
+        this.refs.productStores(
+          rows.filter((r) => r.kind === 'product').map((r) => r.storeId),
+        ),
+        this.refs.serviceStores(
+          rows.filter((r) => r.kind === 'service').map((r) => r.storeId),
+        ),
+        this.refs.campuses(rows.map((row) => row.campusId)),
+        this.openReports(rows),
+      ]);
 
     return rows.map(({ userId, storeId, campusId, ...row }) => ({
       ...row,
@@ -189,7 +194,29 @@ export class AdminListingsService {
           ? partyRef('product-store', storeId, productStores)
           : partyRef('service-store', storeId, serviceStores),
       campus: (campusId && campuses.get(campusId)) || null,
-      openReports: 0,
+      openReports: reports.get(`${row.kind}:${row.id}`) ?? 0,
     }));
+  }
+
+  // Open reports from users per listing, keyed "kind:id"
+  private async openReports(rows: ListingRow[]) {
+    const counts = new Map<string, number>();
+    if (!rows.length) return counts;
+    const found = await this.reportRepo
+      .createQueryBuilder('report')
+      .select('report.listingKind', 'kind')
+      .addSelect('report.targetId', 'id')
+      .addSelect('COUNT(*)', 'count')
+      .where("report.targetType = 'listing'")
+      .andWhere("report.status = 'open'")
+      .andWhere('report.targetId IN (:...ids)', {
+        ids: [...new Set(rows.map((row) => row.id))],
+      })
+      .groupBy('report.listingKind')
+      .addGroupBy('report.targetId')
+      .getRawMany<{ kind: string; id: string; count: string }>();
+    for (const row of found)
+      counts.set(`${row.kind}:${row.id}`, Number(row.count));
+    return counts;
   }
 }
