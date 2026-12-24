@@ -121,9 +121,15 @@ export class ProductController {
 
   @Get(':id')
   @UseInterceptors(ProductUserDetailsInterceptor, IncludeIsLikedInterceptor)
-  findOne(@Param('id', ParseUUIDPipe) id: string, @Query() query: IQuery) {
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: IQuery,
+    @CurrentUser() user: User,
+  ) {
     query.relations = withRelations(query.relations, ['images'], ['store']);
-    return this.productService.findOne(id, query).then(assertListingVisible);
+    return this.productService
+      .findOne(id, query)
+      .then(assertListingVisible(user?.id));
   }
 
   @Patch(':id')

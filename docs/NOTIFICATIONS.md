@@ -248,6 +248,23 @@ Someone reviewed the user or the user's store: the other side of a completed ord
 
 The same review is also saved as a `review-received` notification in `GET /notifications` (see [The Notifications screen](#the-notifications-screen)) and sent as the `notification` socket event when the user is connected.
 
+### `listing-moderated`
+
+eCampusMart staff hid, unhid or removed one of the user's listings. Sent to the listing's owner (a store listing's owner is the store's owner). See [LISTING-MODERATION.md](LISTING-MODERATION.md).
+
+| Field       | Meaning                                                    |
+| ----------- | ---------------------------------------------------------- |
+| `kind`      | `product`, `service` or `housing`                          |
+| `listingId` | The listing                                                |
+| `action`    | `hidden`, `unhidden` or `removed`                          |
+| `reason`    | The moderator's reason; `null` for `unhidden`              |
+
+**Example:** title "Listing hidden", body "Your listing "iPhone 12" was hidden by eCampusMart: Fake photos". For `removed`, "Listing removed"; for `unhidden`, "Listing visible again", "Your listing "iPhone 12" is visible to buyers again."
+
+**Opens:** the listing, which the owner can still open: it shows the "listing removed" screen when `moderationStatus` is `hidden` or `removed`.
+
+The same event is also saved as a `listing-moderated` notification in `GET /notifications` and sent as the `notification` socket event when the user is connected.
+
 ## The Notifications screen
 
 Each user sees only their own notifications. All three routes need the Bearer token.
@@ -315,6 +332,7 @@ Show `title` and `body`, with `createdAt` as the time. Use `type` and `data` to 
 | `transfer-received`    | Another user sends money to the user's wallet              | The recipient                                     | `reference`, `amount`, `senderId`, `senderName`                    | "Money received", "Ada Obi sent you ₦5,000."                                                    |
 | `subscription-updated` | A store's plan changes (paid, failed, renewing, cancelled) | The store's owner                                 | `storeId`, `status`                                                | Same as the email, e.g. "Subscription will not renew", "Your subscription for Ada Cuts …"       |
 | `free-plan-ending`     | A store's free plan ends in 3 days, 1 day, or has ended    | The store's owner                                 | `storeId`, `stage` (`3d`, `1d` or `ended`)                         | Same as the email, e.g. "Your free plan ends tomorrow", "Your free plan for Ada Cuts ends on …" |
+| `listing-moderated`    | Staff hide, unhide or remove one of the user's listings     | The listing's owner                               | `kind`, `listingId`, `action` (`hidden`, `unhidden`, `removed`), `reason` | "Listing hidden", "Your listing "iPhone 12" was hidden by eCampusMart: …"                    |
 
 `review-pending` and `wallet-refunded` are reserved but not sent yet. Expired orders, and declined, withdrawn and expired offers, are pushed but not saved.
 

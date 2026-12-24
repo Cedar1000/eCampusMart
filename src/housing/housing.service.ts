@@ -28,6 +28,7 @@ import {
 import { NotificationType } from 'src/notification/entities/notification.entity';
 import { HOUSING_LISTING_FEE } from 'src/fees/fees.constants';
 import { toMediaColumns } from 'src/common/listing-media/listing-media';
+import { assertNotRemoved } from 'src/suspension/listing-visibility';
 
 @Injectable()
 export class HousingService {
@@ -135,12 +136,22 @@ export class HousingService {
     return await factory.getAll(this.housingRepo, query, where, anyOf);
   }
 
+  // An owner can't change, restock or delete a listing staff removed
+  private async assertEditable(id: string) {
+    const removed = await this.housingRepo.existsBy({
+      id,
+      moderationStatus: 'removed',
+    });
+    if (removed) assertNotRemoved({ moderationStatus: 'removed' });
+  }
+
   async findOne(id: string, query: IQuery) {
     return await factory.getOne(this.housingRepo, id, query);
   }
 
   async update(id: string, updateHousingDto: UpdateHousingDto, userId: string) {
     await this.assertOwner(id, userId);
+    await this.assertEditable(id);
 
     const { images, ...housingData } = updateHousingDto;
 
@@ -166,6 +177,7 @@ export class HousingService {
 
   async remove(id: string, userId: string) {
     await this.assertOwner(id, userId);
+    await this.assertEditable(id);
 
     await this.listingCleanupService.deleteListings('housing', { id });
 

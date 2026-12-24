@@ -82,10 +82,16 @@ export class HousingController {
 
   @Get(':id')
   @UseInterceptors(IncludeIsLikedInterceptor, HousingUserDetailsInterceptor)
-  findOne(@Param('id', ParseUUIDPipe) id: string, @Query() query: IQuery) {
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: IQuery,
+    @CurrentUser() user: User,
+  ) {
     query.relations = 'images';
 
-    return this.housingService.findOne(id, query).then(assertListingVisible);
+    return this.housingService
+      .findOne(id, query)
+      .then(assertListingVisible(user?.id));
   }
 
   @Patch(':id')

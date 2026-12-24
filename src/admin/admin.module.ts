@@ -16,6 +16,8 @@ import { IpAllowlistMiddleware } from './network/ip-allowlist.middleware';
 import { AdminRefsService } from './admin-refs.service';
 import { AdminListingsController } from './listings/admin-listings.controller';
 import { AdminListingsService } from './listings/admin-listings.service';
+import { AdminListingActionsService } from './listings/admin-listing-actions.service';
+import { NotificationModule } from 'src/notification/notification.module';
 import { AdminHousingService } from './housing/admin-housing.service';
 import { AdminProductsService } from './products/admin-products.service';
 import { AdminServicesService } from './services/admin-services.service';
@@ -124,6 +126,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
     TransactionModule,
     ChatModule,
     SupportModule,
+    NotificationModule,
   ],
   controllers: [
     AdminAuthController,
@@ -155,6 +158,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminServicesService,
     AdminHousingService,
     AdminListingsService,
+    AdminListingActionsService,
     AdminOrdersService,
     AdminTransactionsService,
     AdminSupportService,

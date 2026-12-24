@@ -35,6 +35,7 @@ import { NotificationType } from 'src/notification/entities/notification.entity'
 import { PRODUCT_FEE_PER_UNIT } from 'src/fees/fees.constants';
 import { ProductStatus } from './enums/product-status.enum';
 import { toMediaColumns } from 'src/common/listing-media/listing-media';
+import { assertNotRemoved } from 'src/suspension/listing-visibility';
 
 // What a seller sees of their own products: on sale, and sold out (so they can
 // restock them). Products of deleted accounts and older statuses stay hidden
@@ -163,6 +164,7 @@ export class ProductService {
   // Adds units to the owner's product and charges the same fee per unit as
   // uploading, from their wallet. A product that sold out goes back on sale
   async restock(id: string, userId: string, quantity: number) {
+    await this.assertEditable(id);
     const fee = this.getUploadAmount(quantity);
     const reference = generateReference();
 
@@ -269,11 +271,21 @@ export class ProductService {
     return await factory.getAll(this.productRepo, query, where, anyOf);
   }
 
+  // An owner can't change, restock or delete a listing staff removed
+  private async assertEditable(id: string) {
+    const removed = await this.productRepo.existsBy({
+      id,
+      moderationStatus: 'removed',
+    });
+    if (removed) assertNotRemoved({ moderationStatus: 'removed' });
+  }
+
   async findOne(id: string, query: IQuery) {
     return await factory.getOne(this.productRepo, id, query);
   }
 
   async update(id: string, updateProductDto: UpdateProductDto) {
+    await this.assertEditable(id);
     const { images, ...productData } = updateProductDto;
 
     await this.applyStoreDeliveryDuration(id, productData);
@@ -295,6 +307,7 @@ export class ProductService {
   }
 
   async remove(id: string) {
+    await this.assertEditable(id);
     const deleted = await this.listingCleanupService.deleteListings('product', {
       id,
     });

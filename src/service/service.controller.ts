@@ -71,10 +71,16 @@ export class ServiceController {
 
   @Get(':id')
   @UseInterceptors(IncludeIsLikedServiceInterceptor)
-  findOne(@Param('id', ParseUUIDPipe) id: string, @Query() query: IQuery) {
+  findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query() query: IQuery,
+    @CurrentUser() user: User,
+  ) {
     query.relations = withRelations(query.relations, ['images'], ['store']);
 
-    return this.serviceService.findOne(id, query).then(assertListingVisible);
+    return this.serviceService
+      .findOne(id, query)
+      .then(assertListingVisible(user?.id));
   }
 
   @Patch(':id')

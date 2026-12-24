@@ -79,7 +79,15 @@ export type PushData =
     }
   | { type: 'free-plan-ending'; storeId: string; stage: '3d' | '1d' | 'ended' }
   // orderId is null for a service store review
-  | { type: 'review-received'; orderId: string | null; stars: number };
+  | { type: 'review-received'; orderId: string | null; stars: number }
+  | {
+      // Staff hid, unhid or removed one of the user's listings
+      type: 'listing-moderated';
+      kind: 'product' | 'service' | 'housing';
+      listingId: string;
+      action: 'hidden' | 'unhidden' | 'removed';
+      reason: string | null;
+    };
 
 export interface PushMessage {
   title: string;

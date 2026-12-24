@@ -20,6 +20,9 @@ export enum NotificationType {
   FREE_PLAN_ENDING = 'free-plan-ending',
   // A NIN check in review was settled; data.status is verified or declined
   KYC_UPDATED = 'kyc-updated',
+  // Staff hid, unhid or removed one of the user's listings; data has kind,
+  // listingId, action (hidden, unhidden or removed) and reason
+  LISTING_MODERATED = 'listing-moderated',
 }
 
 // What the app needs to open the notification's screen, e.g. { orderId } or

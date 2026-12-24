@@ -76,7 +76,8 @@ describe('ProductService.restock', () => {
     };
 
     service = new ProductService(
-      {} as never,
+      // Not a removed listing (admin issue #14)
+      { existsBy: jest.fn().mockResolvedValue(false) } as never,
       {} as never,
       {} as never,
       dataSource as never,
