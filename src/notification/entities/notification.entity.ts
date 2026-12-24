@@ -32,6 +32,9 @@ export enum NotificationType {
   // Staff warned the user after a report (admin issue #21); data has
   // reportId and about (listing, message, review or account)
   ACCOUNT_WARNED = 'account-warned',
+  // A message from eCampusMart to everyone or some campuses (admin issue
+  // #25); data has broadcastId
+  BROADCAST = 'broadcast',
 }
 
 // What the app needs to open the notification's screen, e.g. { orderId } or

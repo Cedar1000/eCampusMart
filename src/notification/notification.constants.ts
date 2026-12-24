@@ -103,7 +103,9 @@ export type PushData =
       type: 'account-warned';
       reportId: string;
       about: 'listing' | 'message' | 'review' | 'account';
-    };
+    }
+  // A message from eCampusMart to everyone or some campuses
+  | { type: 'broadcast'; broadcastId: string };
 
 export interface PushMessage {
   title: string;

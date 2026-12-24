@@ -310,6 +310,20 @@ eCampusMart's moderators warned the user after a report about something of their
 
 The same event is also saved as an `account-warned` notification in `GET /notifications` and sent as the `notification` socket event when the user is connected.
 
+### `broadcast`
+
+A message from eCampusMart to everyone or to some campuses, sent by a super-admin from the admin back office (admin issue #25). Suspended and banned accounts don't get it.
+
+| Field         | Meaning           |
+| ------------- | ----------------- |
+| `broadcastId` | The broadcast     |
+
+**Example:** title "Exams week: handover tips", body "Meet in busy places and check the item before you share your handover code." The title is up to 65 characters and the body up to 240.
+
+**Opens:** the Notifications screen. There's nothing else to open.
+
+It's also saved as a `broadcast` notification in `GET /notifications` for **everyone in the audience**, including people without push turned on.
+
 ## The Notifications screen
 
 Each user sees only their own notifications. All three routes need the Bearer token.
@@ -381,6 +395,7 @@ Show `title` and `body`, with `createdAt` as the time. Use `type` and `data` to 
 | `wallet-adjusted`      | Staff add money to or take money from the user's wallet    | The wallet owner                                  | `reference`, `amount`, `direction` (`credit` or `debit`)           | "Money added to your wallet", "eCampusMart added ₦2,500.00 to your wallet."                     |
 | `report-reviewed`      | A report the user made was decided                         | The reporter                                      | `reportId`                                                         | "Thanks for your report", "We've reviewed your report. …"                                       |
 | `account-warned`       | Staff warned the user after a report                       | The person reported                               | `reportId`, `about` (`listing`, `message`, `review`, `account`)    | "A warning from eCampusMart", "We received a report about your listing …"                       |
+| `broadcast`            | A super-admin sends a message to everyone or some campuses | Everyone in the audience (not suspended or banned) | `broadcastId`                                                      | The broadcast's own title and body                                                              |
 
 `review-pending` and `wallet-refunded` are reserved but not sent yet. Expired orders, and declined, withdrawn and expired offers, are pushed but not saved.
 

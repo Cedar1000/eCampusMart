@@ -99,6 +99,10 @@ import { Flag } from './flags/flag.entity';
 import { FlagsSweep } from './flags/flags.sweep';
 import { AdminConfigService } from './config/admin-config.service';
 import { AdminFeesController } from './config/admin-fees.controller';
+import { AdminBroadcastsController } from './broadcasts/admin-broadcasts.controller';
+import { AdminBroadcastsService } from './broadcasts/admin-broadcasts.service';
+import { Broadcast } from './broadcasts/broadcast.entity';
+import { BroadcastsSweep } from './broadcasts/broadcasts.sweep';
 import { UserWarning } from './users/user-warning.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
@@ -142,6 +146,7 @@ import { UserWarning } from './users/user-warning.entity';
       Report,
       UserWarning,
       Flag,
+      Broadcast,
     ]),
     ProductModule,
     ServiceModule,
@@ -168,6 +173,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminReviewsController,
     AdminFlagsController,
     AdminFeesController,
+    AdminBroadcastsController,
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
@@ -201,6 +207,8 @@ import { UserWarning } from './users/user-warning.entity';
     AdminFlagsService,
     FlagsSweep,
     AdminConfigService,
+    AdminBroadcastsService,
+    BroadcastsSweep,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,
