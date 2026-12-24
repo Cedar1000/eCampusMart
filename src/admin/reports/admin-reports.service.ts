@@ -36,7 +36,6 @@ import type {
   ReportTargetType,
 } from 'src/report/report-rules';
 import { Review, ReviewPartyType } from 'src/review/entities/review.entity';
-import { recountRatings } from 'src/review/review.service';
 import { AdminError, notFound } from '../admin-errors';
 import {
   ActionReasonDto,
@@ -58,6 +57,7 @@ import type { AuditActor } from '../audit/admin-audit.service';
 import { Staff, StaffRole, StaffStatus } from '../entities/staff.entity';
 import { AdminListingActionsService } from '../listings/admin-listing-actions.service';
 import type { ListingKind } from '../listings/admin-listing';
+import { AdminReviewsService } from '../reviews/admin-reviews.service';
 import { AdminUserActionsService } from '../users/admin-user-actions.service';
 import { UserWarning } from '../users/user-warning.entity';
 
@@ -171,6 +171,7 @@ export class AdminReportsService {
     private readonly audit: AdminAuditService,
     private readonly userActions: AdminUserActionsService,
     private readonly listingActions: AdminListingActionsService,
+    private readonly reviews: AdminReviewsService,
     private readonly notifications: NotificationService,
     private readonly push: PushService,
   ) {}
@@ -482,38 +483,16 @@ export class AdminReportsService {
       }
 
       case 'remove_review': {
-        const review = await manager.findOne(Review, {
-          where: { id: report.targetId },
-          lock: { mode: 'pessimistic_write' },
-        });
-        if (!review) throw invalidState('This review no longer exists');
-        if (review.moderationStatus === 'removed') {
-          throw invalidState('This review is already removed');
-        }
-        await manager.update(
-          Review,
-          { id: review.id },
-          {
-            moderationStatus: 'removed',
-            moderationReason: dto.reason,
-            moderatedAt: new Date(),
-            moderatedById: actor.staff.id,
-            moderatedByName: actor.staff.name.slice(0, 120),
-          },
-        );
-        await recountRatings(manager, review);
-        await this.audit.record(
-          actor,
-          {
-            action: 'review.remove',
-            target: { type: 'review', id: review.id, label: report.label },
-            reason: dto.reason,
-            before: { moderationStatus: 'visible' },
-            after: { moderationStatus: 'removed' },
-          },
+        await this.reviews.actWith(
           manager,
+          'remove',
+          report.targetId,
+          dto.reason,
+          actor,
+          () => invalidState('This review no longer exists'),
+          report.label,
         );
-        return { reviewId: review.id };
+        return { reviewId: report.targetId };
       }
 
       case 'remove_message': {
