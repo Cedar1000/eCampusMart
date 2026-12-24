@@ -103,6 +103,10 @@ import { AdminBroadcastsController } from './broadcasts/admin-broadcasts.control
 import { AdminBroadcastsService } from './broadcasts/admin-broadcasts.service';
 import { Broadcast } from './broadcasts/broadcast.entity';
 import { BroadcastsSweep } from './broadcasts/broadcasts.sweep';
+import { AdminHelpArticlesController } from './help/admin-help-articles.controller';
+import { AdminHelpArticlesService } from './help/admin-help-articles.service';
+import { HelpArticle } from 'src/help/entities/help-article.entity';
+import { HelpArticleView } from 'src/help/entities/help-article-view.entity';
 import { UserWarning } from './users/user-warning.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
@@ -147,6 +151,8 @@ import { UserWarning } from './users/user-warning.entity';
       UserWarning,
       Flag,
       Broadcast,
+      HelpArticle,
+      HelpArticleView,
     ]),
     ProductModule,
     ServiceModule,
@@ -174,6 +180,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminFlagsController,
     AdminFeesController,
     AdminBroadcastsController,
+    AdminHelpArticlesController,
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
@@ -209,6 +216,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminConfigService,
     AdminBroadcastsService,
     BroadcastsSweep,
+    AdminHelpArticlesService,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,
