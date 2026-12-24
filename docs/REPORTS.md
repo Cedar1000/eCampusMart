@@ -97,7 +97,9 @@ waiting reports on the same thing are usually decided with it.
   - **suspended or banned:** see [ACCOUNT-SUSPENSION.md](ACCOUNT-SUSPENSION.md).
 - **A listing** may be hidden or removed: see [LISTING-MODERATION.md](LISTING-MODERATION.md).
 - **A review** may be removed: it disappears from `GET /review`, and the store's or user's
-  `ratingsCount` and `ratingsAverage` are recounted without it.
+  `ratingsCount` and `ratingsAverage` are recounted without it. Moderators can also remove a
+  review without a report, and restore one later, which puts it back and recounts the rating
+  (admin issue #22).
 - **A message** may be removed: it stays in the chat with `isDeleted: true`, and `content` and
   `media` come back `null`, in the message list and as a chat's `lastMessage`. Show "This message
   was removed".

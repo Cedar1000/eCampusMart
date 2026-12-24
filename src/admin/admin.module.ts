@@ -91,6 +91,8 @@ import { WalletAdjustment } from './wallet-adjustments/wallet-adjustment.entity'
 import { Report } from 'src/report/entities/report.entity';
 import { AdminReportsController } from './reports/admin-reports.controller';
 import { AdminReportsService } from './reports/admin-reports.service';
+import { AdminReviewsController } from './reviews/admin-reviews.controller';
+import { AdminReviewsService } from './reviews/admin-reviews.service';
 import { UserWarning } from './users/user-warning.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
@@ -156,6 +158,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminTransactionsController,
     AdminWalletAdjustmentsController,
     AdminReportsController,
+    AdminReviewsController,
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
@@ -185,6 +188,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminPayoutsService,
     AdminWalletAdjustmentsService,
     AdminReportsService,
+    AdminReviewsService,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,
