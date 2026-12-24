@@ -79,10 +79,14 @@ export class ServiceFavouriteService {
     return data;
   }
 
-  // Favourites of a suspended or banned owner's listings are left out
+  // Favourites of a suspended or banned owner's listings are left out, and
+  // those of someone the user has blocked or been blocked by
   async findAll(query: IQuery) {
     return await factory.getAll(this.serviceFavRepo, query, {
-      serviceId: notHiddenListing('service'),
+      serviceId: notHiddenListing(
+        'service',
+        query.userId as string | undefined,
+      ),
     });
   }
 

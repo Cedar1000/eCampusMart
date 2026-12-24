@@ -86,6 +86,7 @@ describe('ChatService offers', () => {
       {} as never,
       {} as never,
       notifications as never,
+      { between: jest.fn(() => Promise.resolve(false)) } as never,
     );
   });
 

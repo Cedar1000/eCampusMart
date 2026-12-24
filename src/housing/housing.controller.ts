@@ -30,11 +30,15 @@ import { HasHousingUploadBalanceGuard } from './guards/has-housing-upload-balanc
 import { HousingStatus } from './enums/housing-status.enum';
 import {
   assertListingVisible,
-  VISIBLE_LISTINGS,
+  visibleListingsFor,
 } from 'src/suspension/listing-visibility';
+import { BlockService } from 'src/block/block.service';
 @Controller('housings')
 export class HousingController {
-  constructor(private readonly housingService: HousingService) {}
+  constructor(
+    private readonly housingService: HousingService,
+    private readonly blocks: BlockService,
+  ) {}
 
   @Post()
   @UseGuards(HasHousingUploadBalanceGuard, ValidCampusLocationGuard)
@@ -59,14 +63,18 @@ export class HousingController {
 
   @Get()
   @UseInterceptors(IncludeIsLikedInterceptor, HousingUserDetailsInterceptor)
-  findAll(@Query() query: IQuery) {
+  findAll(@Query() query: IQuery, @CurrentUser() user: User) {
     query.relations = 'images';
     query.status = HousingStatus.ACTIVE;
 
     if (query.search) query.search = `title,${query.search}`;
 
-    // Others never see a suspended or banned owner's housing
-    return this.housingService.findAll(query, VISIBLE_LISTINGS);
+    // Others never see a suspended or banned owner's housing, nor that of
+    // someone they've blocked or been blocked by
+    return this.housingService.findAll(
+      query,
+      visibleListingsFor('housing', user?.id),
+    );
   }
 
   @Get('my-listings')
@@ -91,7 +99,8 @@ export class HousingController {
 
     return this.housingService
       .findOne(id, query)
-      .then(assertListingVisible(user?.id));
+      .then(assertListingVisible(user?.id))
+      .then(this.blocks.hideFrom(user?.id));
   }
 
   @Patch(':id')

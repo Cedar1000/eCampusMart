@@ -210,6 +210,7 @@ describe('sockets after logout', () => {
       unused,
       unused,
       unused,
+      unused,
     );
 
     await expect(chat.findUserStoreIds(USER, 1)).resolves.toBeNull();

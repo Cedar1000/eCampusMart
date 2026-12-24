@@ -25,10 +25,14 @@ import { HasCampusGuard } from 'src/common/guards/has-campus.guard';
 import { IncludeIsLikedServiceInterceptor } from './interceptors/has-liked-service.interceptor';
 import { ValidServiceOwnerGuard } from './guards/valid-service-owner.guard';
 import { assertListingVisible } from 'src/suspension/listing-visibility';
+import { BlockService } from 'src/block/block.service';
 
 @Controller('services')
 export class ServiceController {
-  constructor(private readonly serviceService: ServiceService) {}
+  constructor(
+    private readonly serviceService: ServiceService,
+    private readonly blocks: BlockService,
+  ) {}
 
   @Post()
   @UseGuards(HasCampusGuard, ValidServiceStoreGuard)
@@ -80,7 +84,8 @@ export class ServiceController {
 
     return this.serviceService
       .findOne(id, query)
-      .then(assertListingVisible(user?.id));
+      .then(assertListingVisible(user?.id))
+      .then(this.blocks.hideFrom(user?.id));
   }
 
   @Patch(':id')

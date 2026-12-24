@@ -34,12 +34,16 @@ import { HasProductUploadBalanceGuard } from './guards/has-product-upload-balanc
 import { HasCampusGuard } from 'src/common/guards/has-campus.guard';
 import {
   assertListingVisible,
-  VISIBLE_LISTINGS,
+  visibleListingsFor,
 } from 'src/suspension/listing-visibility';
+import { BlockService } from 'src/block/block.service';
 
 @Controller('products')
 export class ProductController {
-  constructor(private readonly productService: ProductService) {}
+  constructor(
+    private readonly productService: ProductService,
+    private readonly blocks: BlockService,
+  ) {}
 
   @Post()
   @UseGuards(
@@ -104,8 +108,12 @@ export class ProductController {
     if (query.search) {
       query.search = `name,${query.search}-description,${query.search}`;
     }
-    // Others never see a suspended or banned owner's products
-    return this.productService.findAll(query, isOwner ? {} : VISIBLE_LISTINGS);
+    // Others never see a suspended or banned owner's products, nor those of
+    // someone they've blocked or been blocked by
+    return this.productService.findAll(
+      query,
+      isOwner ? {} : visibleListingsFor('product', user?.id),
+    );
   }
 
   @Get('/my-listings')
@@ -129,7 +137,8 @@ export class ProductController {
     query.relations = withRelations(query.relations, ['images'], ['store']);
     return this.productService
       .findOne(id, query)
-      .then(assertListingVisible(user?.id));
+      .then(assertListingVisible(user?.id))
+      .then(this.blocks.hideFrom(user?.id));
   }
 
   @Patch(':id')

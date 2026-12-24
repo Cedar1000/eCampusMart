@@ -146,7 +146,7 @@ describe('ProductService.restock', () => {
 
 describe('ProductController', () => {
   const service = { update: jest.fn(), restock: jest.fn() };
-  const controller = new ProductController(service as never);
+  const controller = new ProductController(service as never, {} as never);
 
   beforeEach(() => jest.clearAllMocks());
 
