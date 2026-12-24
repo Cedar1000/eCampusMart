@@ -1,6 +1,12 @@
 import { AuthService, maskEmail } from './auth.service';
 import { User } from './entities/user.entity';
 
+// Lets every user through: these specs aren't about suspensions
+const allowAll = {
+  assertCanUse: () => Promise.resolve(),
+  assertCanUseById: () => Promise.resolve(),
+} as never;
+
 describe('maskEmail', () => {
   it.each([
     ['tirzah@gmail.com', 'ti•••@gmail.com'],
@@ -43,6 +49,7 @@ describe('GET /auth/users/search', () => {
       unused,
       unused,
       unused,
+      allowAll,
     );
     const result = await service.searchUsers('tirzah');
     return { data: result.data as Record<string, unknown>[], builder };

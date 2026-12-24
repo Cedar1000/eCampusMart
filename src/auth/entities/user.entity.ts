@@ -66,6 +66,12 @@ export class User extends BaseEntity {
   @Column({ default: true })
   isActive?: boolean;
 
+  // Set by staff (admin issue #13): 'suspended' or 'banned' blocks sign-in and
+  // every request with 403 ACCOUNT_SUSPENDED or ACCOUNT_BANNED. The details are
+  // in user_suspension
+  @Column({ type: 'varchar', default: 'active' })
+  accountStatus?: 'active' | 'suspended' | 'banned';
+
   @Column({ default: false })
   emailVerified?: boolean;
 

@@ -10,6 +10,12 @@ import { refreshAccessToken, signToken, tokenVersionOf } from 'utils/signToken';
 import { AuthService } from './auth.service';
 import { ProtectMiddleware } from './middlewares/protect.middleware';
 
+// Lets every user through: these specs aren't about suspensions
+const allowAll = {
+  assertCanUse: () => Promise.resolve(),
+  assertCanUseById: () => Promise.resolve(),
+} as never;
+
 // jsonwebtoken ships without types here
 const jwt = jsonwebtoken as unknown as {
   sign: (payload: object, secret: string, options?: object) => string;
@@ -85,7 +91,7 @@ describe('ProtectMiddleware', () => {
     users: ReturnType<typeof makeUsers>,
     token: string,
   ): Promise<Record<string, unknown>> => {
-    const middleware = new ProtectMiddleware(users.repo as never);
+    const middleware = new ProtectMiddleware(users.repo as never, allowAll);
     const res = { locals: {} as Record<string, unknown> };
     const next = jest.fn();
 
@@ -142,6 +148,7 @@ describe('AuthService logout', () => {
       unused,
       pushTokens as never,
       chatGateway as never,
+      allowAll,
     );
 
     return { service, users, pushTokens, chatGateway };

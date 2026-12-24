@@ -24,6 +24,7 @@ import { ValidServiceStoreGuard } from './guards/valid-service-store.guard';
 import { HasCampusGuard } from 'src/common/guards/has-campus.guard';
 import { IncludeIsLikedServiceInterceptor } from './interceptors/has-liked-service.interceptor';
 import { ValidServiceOwnerGuard } from './guards/valid-service-owner.guard';
+import { assertListingVisible } from 'src/suspension/listing-visibility';
 
 @Controller('services')
 export class ServiceController {
@@ -73,7 +74,7 @@ export class ServiceController {
   findOne(@Param('id', ParseUUIDPipe) id: string, @Query() query: IQuery) {
     query.relations = withRelations(query.relations, ['images'], ['store']);
 
-    return this.serviceService.findOne(id, query);
+    return this.serviceService.findOne(id, query).then(assertListingVisible);
   }
 
   @Patch(':id')

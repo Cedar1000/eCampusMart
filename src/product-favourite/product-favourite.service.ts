@@ -18,6 +18,7 @@ import {
 } from 'src/product/product.constants';
 
 import { Queue } from 'bullmq';
+import { notHiddenListing } from 'src/suspension/listing-visibility';
 
 interface ProductFavJobData {
   userId: string;
@@ -80,8 +81,11 @@ export class ProductFavouriteService {
     return data;
   }
 
+  // Favourites of a suspended or banned owner's listings are left out
   async findAll(query: IQuery) {
-    return await factory.getAll(this.productFavRepo, query);
+    return await factory.getAll(this.productFavRepo, query, {
+      productId: notHiddenListing('product'),
+    });
   }
 
   async remove(productId: string, user: User) {

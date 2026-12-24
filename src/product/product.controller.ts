@@ -32,6 +32,10 @@ import { IncludeIsLikedInterceptor } from './interceptors/has-liked-product.inte
 import { ValidProductOwnerGuard } from './guards/valid-product-owner.guard';
 import { HasProductUploadBalanceGuard } from './guards/has-product-upload-balance.guard';
 import { HasCampusGuard } from 'src/common/guards/has-campus.guard';
+import {
+  assertListingVisible,
+  VISIBLE_LISTINGS,
+} from 'src/suspension/listing-visibility';
 
 @Controller('products')
 export class ProductController {
@@ -100,7 +104,8 @@ export class ProductController {
     if (query.search) {
       query.search = `name,${query.search}-description,${query.search}`;
     }
-    return this.productService.findAll(query);
+    // Others never see a suspended or banned owner's products
+    return this.productService.findAll(query, isOwner ? {} : VISIBLE_LISTINGS);
   }
 
   @Get('/my-listings')
@@ -118,7 +123,7 @@ export class ProductController {
   @UseInterceptors(ProductUserDetailsInterceptor, IncludeIsLikedInterceptor)
   findOne(@Param('id', ParseUUIDPipe) id: string, @Query() query: IQuery) {
     query.relations = withRelations(query.relations, ['images'], ['store']);
-    return this.productService.findOne(id, query);
+    return this.productService.findOne(id, query).then(assertListingVisible);
   }
 
   @Patch(':id')

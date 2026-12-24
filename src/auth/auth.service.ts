@@ -33,6 +33,7 @@ import { UpdateRoleDto } from './dto/user-role.dto';
 
 import { signToken, refreshAccessToken } from 'utils/signToken';
 import { PushToken } from 'src/notification/entities/push-token.entity';
+import { SuspensionService } from 'src/suspension/suspension.service';
 import { ChatGateway } from 'src/chat/chat.gateway';
 
 import * as factory from 'utils/handlerFactory';
@@ -149,10 +150,13 @@ export class AuthService {
     private pushTokenRepo: Repository<PushToken>,
 
     private readonly chatGateway: ChatGateway,
+    private readonly suspensionService: SuspensionService,
   ) {}
 
   // Tokens carry the user's current tokenVersion, so they work until they log out
+  // A suspended or banned user gets 403 instead (every sign-in path comes here)
   private async signTokensFor(userId: string) {
+    await this.suspensionService.assertCanUseById(userId);
     return signToken(userId, (await this.tokenVersionOf(userId)) ?? 0);
   }
 
@@ -613,44 +617,41 @@ export class AuthService {
   }
 
   async refreshToken(refreshTokenInput: string) {
+    let refreshed: Awaited<ReturnType<typeof refreshAccessToken>>;
     try {
-      const {
-        token: newAccessToken,
-        userId,
-        version,
-      } = await refreshAccessToken(refreshTokenInput);
-
-      // Verify user still exists
-      const user = await this.userRepo.findOne({
-        where: { id: userId },
-      });
-
-      if (!user) {
-        throw new NotFoundException('User not found');
-      }
-
-      // Logged out since this refresh token was made
-      if (version !== (await this.tokenVersionOf(userId))) {
-        throw new UnauthorizedException('Invalid refresh token');
-      }
-
-      if (!user.isActive) {
-        throw new UnauthorizedException('Your account is not active!');
-      }
-
-      return {
-        status: 'success',
-        token: newAccessToken,
-        user: {
-          id: user.id,
-          firstName: user.firstName,
-          lastName: user.lastName,
-          email: user.email,
-        },
-      };
+      refreshed = await refreshAccessToken(refreshTokenInput);
     } catch {
       throw new UnauthorizedException('Invalid refresh token');
     }
+    const { token: newAccessToken, userId, version } = refreshed;
+
+    // Verify user still exists
+    const user = await this.userRepo.findOne({ where: { id: userId } });
+    if (!user) throw new UnauthorizedException('Invalid refresh token');
+
+    // Before the version check: a suspension ends every session, and the app
+    // should get the 403 for its "account suspended" screen
+    await this.suspensionService.assertCanUse(user);
+
+    // Logged out since this refresh token was made
+    if (version !== (await this.tokenVersionOf(userId))) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    if (!user.isActive) {
+      throw new UnauthorizedException('Invalid refresh token');
+    }
+
+    return {
+      status: 'success',
+      token: newAccessToken,
+      user: {
+        id: user.id,
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+      },
+    };
   }
 
   async getSingleUser(id: string, query: Partial<IQuery>, viewerId: string) {

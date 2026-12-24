@@ -32,12 +32,13 @@ export class ActiveProductGuard implements CanActivate {
 
     const product = await this.productRepo.findOne({
       where: { id: productId },
-      select: ['id', 'status'],
+      select: ['id', 'status', 'ownerSuspended'],
     });
 
     if (!product) throw new NotFoundException('Product not found');
 
-    if (product.status !== ProductStatus.ACTIVE) {
+    // A suspended or banned seller's products can't be ordered
+    if (product.status !== ProductStatus.ACTIVE || product.ownerSuspended) {
       throw new BadRequestException('This product is no longer available');
     }
 
