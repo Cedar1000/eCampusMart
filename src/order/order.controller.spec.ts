@@ -1,3 +1,4 @@
+import { BlockService } from 'src/block/block.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { OrderController } from './order.controller';
@@ -19,6 +20,7 @@ describe('OrderController', () => {
         OrderService,
         { provide: getRepositoryToken(Order), useValue: {} },
         { provide: OrderGateway, useValue: {} },
+        { provide: BlockService, useValue: {} },
         { provide: OrderRatingService, useValue: {} },
         { provide: getRepositoryToken(Product), useValue: {} },
         { provide: getRepositoryToken(User), useValue: {} },

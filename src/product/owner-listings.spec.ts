@@ -33,7 +33,7 @@ describe('ProductController lists', () => {
       Promise.resolve(storeId === STORE && userId === OWNER),
     ),
   };
-  const controller = new ProductController(service as never);
+  const controller = new ProductController(service as never, {} as never);
   const as = (id: string) => ({ id }) as never;
 
   beforeEach(() => jest.clearAllMocks());

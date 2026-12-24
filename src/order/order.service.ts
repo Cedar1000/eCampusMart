@@ -1,3 +1,4 @@
+import { BlockService } from 'src/block/block.service';
 import {
   BadRequestException,
   ConflictException,
@@ -84,6 +85,8 @@ export class OrderService {
     private readonly orderRepo: Repository<Order>,
 
     private readonly orderGateway: OrderGateway,
+
+    private readonly blocks: BlockService,
   ) {}
 
   // The seller, store and price come from the product, and the buyer is the
@@ -123,7 +126,12 @@ export class OrderService {
       throw new BadRequestException("You can't order your own product");
     }
 
-    if (product.status !== ProductStatus.ACTIVE) {
+    // Nor from someone they've blocked or been blocked by (admin issue #19),
+    // by order or by accepting an offer. Answered like any unavailable product
+    if (
+      product.status !== ProductStatus.ACTIVE ||
+      (await this.blocks.between(buyerId, product.userId))
+    ) {
       throw new ConflictException('This product is no longer available');
     }
 
@@ -278,7 +286,7 @@ export class OrderService {
           purpose: 'order-handover',
           exp: Math.floor(expiresAt.getTime() / 1000),
         },
-        process.env.JWT_SECRET as string,
+        process.env.JWT_SECRET,
         { algorithm: 'HS256' },
       );
 
@@ -371,7 +379,7 @@ export class OrderService {
   async complete(id: string, userId: string, token: string) {
     let claims: jwt.JwtPayload;
     try {
-      const verified = jwt.verify(token, process.env.JWT_SECRET as string, {
+      const verified = jwt.verify(token, process.env.JWT_SECRET, {
         algorithms: ['HS256'],
       });
       if (typeof verified === 'string') throw new Error('Invalid token claims');

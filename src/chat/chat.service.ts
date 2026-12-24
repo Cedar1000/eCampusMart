@@ -1,3 +1,4 @@
+import { BlockService, blockedError } from 'src/block/block.service';
 import {
   BadRequestException,
   ForbiddenException,
@@ -129,6 +130,8 @@ export class ChatService {
     private readonly pushService: PushService,
 
     private readonly notificationService: NotificationService,
+
+    private readonly blocks: BlockService,
   ) {}
 
   // Who sent a message, as shown with it: a user, or a store (its logo as
@@ -245,6 +248,13 @@ export class ChatService {
 
     if (!receiver) {
       throw new NotFoundException(`Receiver ${receiverId} not found`);
+    }
+
+    // Neither can message the other once one has blocked the other (admin
+    // issue #19), whichever store either of them sends as
+    const receiverUserId = await this.findOwnerId(receiverId, receiver.type);
+    if (await this.blocks.between(userId, receiverUserId)) {
+      throw blockedError();
     }
 
     const isOffer = createChatDto.type === MessageType.OFFER;

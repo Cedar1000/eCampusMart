@@ -201,7 +201,11 @@ describe('OrderService', () => {
       manager,
     };
     gateway = { notify: jest.fn() };
-    service = new OrderService(repo as never, gateway as never);
+    service = new OrderService(
+      repo as never,
+      gateway as never,
+      { between: jest.fn(() => Promise.resolve(false)) } as never,
+    );
     jest.spyOn(console, 'log').mockImplementation(() => undefined);
     upload.mockReset().mockResolvedValue('https://res.cloudinary.com/qr.png');
   });

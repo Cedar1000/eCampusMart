@@ -1,3 +1,4 @@
+import { BlockService } from 'src/block/block.service';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -20,6 +21,7 @@ describe('ServiceController', () => {
       controllers: [ServiceController],
       providers: [
         ServiceService,
+        { provide: BlockService, useValue: {} },
         {
           provide: getRepositoryToken(Service),
           useValue: {},

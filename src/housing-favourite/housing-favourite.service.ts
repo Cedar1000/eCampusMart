@@ -87,10 +87,14 @@ export class HousingFavouriteService {
     return data;
   }
 
-  // Favourites of a suspended or banned owner's listings are left out
+  // Favourites of a suspended or banned owner's listings are left out, and
+  // those of someone the user has blocked or been blocked by
   async findAll(query: IQuery) {
     return await factory.getAll(this.housingFavRepo, query, {
-      housingId: notHiddenListing('housing'),
+      housingId: notHiddenListing(
+        'housing',
+        query.userId as string | undefined,
+      ),
     });
   }
 

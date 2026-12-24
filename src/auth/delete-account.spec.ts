@@ -149,6 +149,7 @@ describe('requests from a deleted account', () => {
       unused,
       unused,
       unused,
+      unused,
     );
 
     await expect(chat.findUserStoreIds(USER, 0)).resolves.toBeNull();

@@ -31,6 +31,7 @@ describe('ChatService.pushOffline', () => {
     {} as never,
     push as never,
     {} as never,
+    {} as never,
   );
 
   const message = (fields: Partial<Message> = {}) =>

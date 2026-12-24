@@ -2,7 +2,7 @@ import { ProductController } from './product.controller';
 
 describe('isStoreProduct is set by the server', () => {
   const service = { create: jest.fn(), update: jest.fn() };
-  const controller = new ProductController(service as never);
+  const controller = new ProductController(service as never, {} as never);
   const user = { id: 'user-1', campusId: 'campus-1' } as never;
 
   beforeEach(() => jest.clearAllMocks());

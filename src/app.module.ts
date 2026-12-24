@@ -51,6 +51,7 @@ import { OrderModule } from './order/order.module';
 import { NotificationModule } from './notification/notification.module';
 import { ReviewModule } from './review/review.module';
 import { ReportModule } from './report/report.module';
+import { BlockModule } from './block/block.module';
 import { BankAccountModule } from './bank-account/bank-account.module';
 import { KycModule } from './kyc/kyc.module';
 import { AdminModule } from './admin/admin.module';
@@ -100,6 +101,7 @@ import { SupportModule } from './support/support.module';
     NotificationModule,
     ReviewModule,
     ReportModule,
+    BlockModule,
     BankAccountModule,
     KycModule,
     AdminModule,
