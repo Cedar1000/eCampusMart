@@ -1,3 +1,5 @@
+import { FeesService } from 'src/fees/fees.service';
+import { NotificationService } from 'src/notification/notification.service';
 import { BlockService } from 'src/block/block.service';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -21,6 +23,9 @@ describe('ServiceController', () => {
       controllers: [ServiceController],
       providers: [
         ServiceService,
+        // The service listing fee (admin issue #24)
+        { provide: FeesService, useValue: {} },
+        { provide: NotificationService, useValue: {} },
         { provide: BlockService, useValue: {} },
         {
           provide: getRepositoryToken(Service),

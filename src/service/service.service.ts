@@ -1,4 +1,22 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import generateReference from 'utils/generateReference';
+import { FeesService } from 'src/fees/fees.service';
+import { NotificationType } from 'src/notification/entities/notification.entity';
+import {
+  NotificationService,
+  formatNaira,
+} from 'src/notification/notification.service';
+import {
+  Transaction,
+  TransactionDescription,
+  TransactionStatus,
+  TransactionType,
+} from 'src/transaction/entities/transaction.entity';
+import { Wallet } from 'src/wallet/entities/wallet.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import type IQuery from 'interfaces/query.Interface';
 import * as factory from 'utils/handlerFactory';
@@ -42,6 +60,10 @@ export class ServiceService {
     private readonly serviceViewService: ServiceViewService,
 
     private readonly listingCleanupService: ListingCleanupService,
+
+    private readonly fees: FeesService,
+
+    private readonly notificationService: NotificationService,
   ) {}
 
   async create(createServiceDto: CreateServiceDto) {
@@ -53,10 +75,16 @@ export class ServiceService {
 
     if (!serviceStore) throw new NotFoundException('Service store not found');
 
-    const data = await factory.createOne(this.serviceRepo, {
-      ...rest,
-      isActive: serviceStore.hasActiveSubscription,
-    });
+    // Services are covered by their store's plan, so free unless a
+    // super-admin sets a fee (admin issue #24)
+    const fee = (await this.fees.current()).servicePerListing;
+    const data =
+      fee > 0
+        ? await this.createPaid(rest, serviceStore.hasActiveSubscription, fee)
+        : await factory.createOne(this.serviceRepo, {
+            ...rest,
+            isActive: serviceStore.hasActiveSubscription,
+          });
 
     const service = data.data as Service;
 
@@ -67,6 +95,64 @@ export class ServiceService {
     await this.queueStoreCount(serviceStore.id);
 
     return data;
+  }
+
+  // Takes the listing fee from the owner's wallet with the service, in one
+  // transaction, as housing does
+  private async createPaid(
+    fields: Omit<CreateServiceDto, 'images'>,
+    isActive: boolean,
+    fee: number,
+  ) {
+    const reference = generateReference();
+    const service = await this.serviceRepo.manager.transaction(
+      async (manager) => {
+        const wallet = await manager.findOne(Wallet, {
+          where: { userId: fields.ownerId },
+          lock: { mode: 'pessimistic_write' },
+        });
+        if (!wallet) throw new NotFoundException('User does not have a wallet');
+
+        const beforeBalance = Number(wallet.balance);
+        if (beforeBalance < fee) {
+          throw new ForbiddenException(
+            'Insufficient wallet balance to list a service',
+          );
+        }
+
+        const saved = await manager.save(
+          manager.create(Service, { ...fields, isActive }),
+        );
+        wallet.balance = beforeBalance - fee;
+        await manager.save(wallet);
+        await manager.save(
+          manager.create(Transaction, {
+            walletId: wallet.id,
+            amount: fee,
+            type: TransactionType.DEBIT,
+            status: TransactionStatus.SUCCESS,
+            reference,
+            description: TransactionDescription.SERVICE_UPLOAD,
+            currency: wallet.currency,
+            beforeBalance,
+            afterBalance: beforeBalance - fee,
+            expiresAt: new Date(),
+          }),
+        );
+        return saved;
+      },
+    );
+
+    // After the commit, so a refused listing doesn't leave a notification
+    await this.notificationService.create({
+      userId: fields.ownerId ?? '',
+      type: NotificationType.WALLET_DEBITED,
+      title: 'Wallet debited',
+      body: `${formatNaira(fee)} listing fee debited.`,
+      data: { reference, amount: fee / 100, serviceId: service.id },
+    });
+
+    return { status: 'success', message: 'create successful!', data: service };
   }
 
   // `where` and `anyOf` are passed to factory.getAll; the admin back office

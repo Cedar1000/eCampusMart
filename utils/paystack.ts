@@ -24,6 +24,18 @@ export const createPaystackSubscription = async (payload: {
   return data.data;
 };
 
+// Renames a plan or changes its price (amount in kobo). Existing
+// subscriptions pick it up from their next charge (Paystack's
+// update_existing_subscriptions, sent explicitly)
+export const updatePaystackPlan = async (
+  code: string,
+  changes: { name?: string; amount?: number },
+) =>
+  paystack().put(`/plan/${encodeURIComponent(code)}`, {
+    ...changes,
+    update_existing_subscriptions: true,
+  });
+
 export const fetchPaystackSubscription = async (code: string) => {
   const { data } = await paystack().get<{ data: Record<string, unknown> }>(
     `/subscription/${encodeURIComponent(code)}`,

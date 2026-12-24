@@ -32,7 +32,7 @@ import {
   formatNaira,
 } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
-import { PRODUCT_FEE_PER_UNIT } from 'src/fees/fees.constants';
+import { FeesService } from 'src/fees/fees.service';
 import { ProductStatus } from './enums/product-status.enum';
 import { toMediaColumns } from 'src/common/listing-media/listing-media';
 import { assertNotRemoved } from 'src/suspension/listing-visibility';
@@ -73,11 +73,13 @@ export class ProductService {
     private readonly listingCleanupService: ListingCleanupService,
 
     private readonly notificationService: NotificationService,
+
+    private readonly fees: FeesService,
   ) {}
 
   async create(createProductDto: CreateProductDto) {
     const { images, ...productData } = createProductDto;
-    const uploadAmount = this.getUploadAmount(productData.quantity);
+    const uploadAmount = await this.getUploadAmount(productData.quantity);
 
     const reference = generateReference();
 
@@ -165,7 +167,7 @@ export class ProductService {
   // uploading, from their wallet. A product that sold out goes back on sale
   async restock(id: string, userId: string, quantity: number) {
     await this.assertEditable(id);
-    const fee = this.getUploadAmount(quantity);
+    const fee = await this.getUploadAmount(quantity);
     const reference = generateReference();
 
     const product = await this.dataSource.transaction(async (manager) => {
@@ -393,14 +395,16 @@ export class ProductService {
     return { deliveryDuration, deliveryDurationUnit };
   }
 
-  private getUploadAmount(quantity = 1) {
+  // The current per-unit fee (admin issue #24) times the quantity, in kobo
+  private async getUploadAmount(quantity = 1) {
     const productQuantity = Number(quantity);
 
     if (!Number.isFinite(productQuantity) || productQuantity <= 0) {
       throw new BadRequestException('Product quantity must be greater than 0');
     }
 
-    return productQuantity * PRODUCT_FEE_PER_UNIT;
+    const { productPerUnit } = await this.fees.current();
+    return productQuantity * productPerUnit;
   }
 
   async creatAndCalculateViews(data: { productId: string; userId: string }) {

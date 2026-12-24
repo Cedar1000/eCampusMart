@@ -12,13 +12,14 @@ import { Request, Response } from 'express';
 import { User } from 'src/auth/entities/user.entity';
 import { Wallet } from 'src/wallet/entities/wallet.entity';
 import { Repository } from 'typeorm';
-import { PRODUCT_FEE_PER_UNIT } from 'src/fees/fees.constants';
+import { FeesService } from 'src/fees/fees.service';
 
 @Injectable()
 export class HasProductUploadBalanceGuard implements CanActivate {
   constructor(
     @InjectRepository(Wallet)
     private readonly walletRepo: Repository<Wallet>,
+    private readonly fees: FeesService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,7 +38,7 @@ export class HasProductUploadBalanceGuard implements CanActivate {
       throw new BadRequestException('Product quantity must be greater than 0');
     }
 
-    const uploadAmount = quantity * PRODUCT_FEE_PER_UNIT;
+    const uploadAmount = quantity * (await this.fees.current()).productPerUnit;
 
     const wallet = await this.walletRepo.findOne({
       where: { userId: user.id },

@@ -1,35 +1,15 @@
-import {
-  Get,
-  Body,
-  Post,
-  Param,
-  Patch,
-  Query,
-  Delete,
-  UsePipes,
-  Controller,
-  ValidationPipe,
-  ParseUUIDPipe,
-} from '@nestjs/common';
+import { Get, Param, Query, Controller, ParseUUIDPipe } from '@nestjs/common';
 
 import { ProductCategoryService } from './product-category.service';
-import { CreateProductCategoryDto } from './dto/create-product-category.dto';
-import { UpdateProductCategoryDto } from './dto/update-product-category.dto';
 import type IQuery from 'interfaces/query.Interface';
 
+// Read only: categories and handover locations are changed by super-admins
+// in the admin back office (admin issue #24)
 @Controller('product-categories')
 export class ProductCategoryController {
   constructor(
     private readonly productCategoryService: ProductCategoryService,
   ) {}
-
-  @Post()
-  @UsePipes(ValidationPipe)
-  create(@Body() createProductCategoryDto: CreateProductCategoryDto) {
-    return this.productCategoryService.createProductCategory(
-      createProductCategoryDto,
-    );
-  }
 
   @Get()
   findAll(@Query() query: Partial<IQuery>) {
@@ -46,22 +26,5 @@ export class ProductCategoryController {
     @Query() query: Partial<IQuery>,
   ) {
     return this.productCategoryService.findProductCategoryById(id, query);
-  }
-
-  @Patch(':id')
-  @UsePipes(ValidationPipe)
-  update(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() updateProductCategoryDto: UpdateProductCategoryDto,
-  ) {
-    return this.productCategoryService.updateProductCategory(
-      id,
-      updateProductCategoryDto,
-    );
-  }
-
-  @Delete(':id')
-  remove(@Param('id', ParseUUIDPipe) id: string) {
-    return this.productCategoryService.deleteProductCategory(id);
   }
 }
