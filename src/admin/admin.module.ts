@@ -85,6 +85,9 @@ import { ServiceCategory } from 'src/service-category/entities/service-category.
 import { Transaction } from 'src/transaction/entities/transaction.entity';
 import { AdminStaffController } from './staff/admin-staff.controller';
 import { AdminStaffService } from './staff/admin-staff.service';
+import { AdminWalletAdjustmentsController } from './wallet-adjustments/admin-wallet-adjustments.controller';
+import { AdminWalletAdjustmentsService } from './wallet-adjustments/admin-wallet-adjustments.service';
+import { WalletAdjustment } from './wallet-adjustments/wallet-adjustment.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
 // /auth, and the app's user middleware is not applied to these routes (see AppModule)
@@ -123,6 +126,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
       Transaction,
       PushToken,
       PayoutAttempt,
+      WalletAdjustment,
     ]),
     ProductModule,
     ServiceModule,
@@ -144,6 +148,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminListingsController,
     AdminOrdersController,
     AdminTransactionsController,
+    AdminWalletAdjustmentsController,
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
@@ -171,6 +176,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminOrdersService,
     AdminTransactionsService,
     AdminPayoutsService,
+    AdminWalletAdjustmentsService,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,

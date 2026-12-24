@@ -26,12 +26,9 @@ import {
 } from '../admin-query';
 import { AdminRefsService, UserRef, userRef } from '../admin-refs.service';
 
-// The contract's values. "adjustment" is for staff wallet adjustments (admin
-// issue #17), which don't exist yet
-export const TRANSACTION_DESCRIPTIONS = [
-  ...Object.values(TransactionDescription),
-  'adjustment',
-] as const;
+// The contract's values; "adjustment" is a staff wallet adjustment (admin
+// issue #17)
+export const TRANSACTION_DESCRIPTIONS = Object.values(TransactionDescription);
 export const TRANSFER_STATUSES = [
   'otp',
   'pending',
@@ -157,8 +154,7 @@ export class AdminTransactionsService {
         paystackDashboardUrl: null,
         bankAccount,
         payoutAttempts: withdrawal ? await this.attemptsOf(transaction) : [],
-        // Wallet adjustments arrive with admin issue #17
-        relatedAdjustmentId: null,
+        relatedAdjustmentId: transaction.relatedAdjustmentId ?? null,
       },
     };
   }
@@ -219,7 +215,7 @@ export class AdminTransactionsService {
 
     let description = dto.description;
     let status = dto.status;
-    let impossible = description === 'adjustment';
+    let impossible = false;
 
     if (dto.transferStatus) {
       if (
