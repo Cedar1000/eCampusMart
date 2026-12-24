@@ -45,6 +45,21 @@ export class ServiceStore extends BaseEntity {
   @Column()
   name: string;
 
+  // Closed by staff (admin issue #15): its listings were deleted, it's hidden
+  // from everyone else, and the owner can't change it or open another
+  @Column({ type: 'timestamptz', nullable: true })
+  closedAt?: Date | null;
+
+  @Column({ type: 'text', nullable: true })
+  closedReason?: string | null;
+
+  // Which staff member: never sent to the app
+  @Column({ type: 'uuid', nullable: true, select: false })
+  closedById?: string | null;
+
+  @Column({ type: 'varchar', length: 120, nullable: true, select: false })
+  closedByName?: string | null;
+
   @Column({ default: 0 })
   ratingsCount: number;
 

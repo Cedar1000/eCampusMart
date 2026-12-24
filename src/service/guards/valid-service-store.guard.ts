@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ServiceStore } from 'src/service-store/entities/service-store.entity';
+import { assertStoreOpen } from 'src/common/store-closure/store-closure';
 
 @Injectable()
 export class ValidServiceStoreGuard implements CanActivate {
@@ -24,7 +25,7 @@ export class ValidServiceStoreGuard implements CanActivate {
 
     const serviceStore = await this.serviceStoreRepository.findOne({
       where: { id: String(storeId) },
-      select: ['id', 'ownerId', 'categoryId'],
+      select: ['id', 'ownerId', 'categoryId', 'closedAt'],
     });
 
     if (!serviceStore) {
@@ -38,6 +39,8 @@ export class ValidServiceStoreGuard implements CanActivate {
         'You can only create a service in your own store',
       );
     }
+
+    assertStoreOpen(serviceStore);
 
     request.body.categoryId = serviceStore.categoryId;
 

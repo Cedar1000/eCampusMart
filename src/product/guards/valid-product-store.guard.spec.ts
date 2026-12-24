@@ -45,7 +45,7 @@ describe('ValidProductStoreGuard', () => {
     expect(request.body.categoryId).toBe('category-id');
     expect(repository.findOne).toHaveBeenCalledWith({
       where: { id: 'store-id' },
-      select: ['id', 'userId', 'categoryId'],
+      select: ['id', 'userId', 'categoryId', 'closedAt'],
     });
   });
 

@@ -41,7 +41,7 @@ describe('ValidServiceStoreGuard', () => {
     );
     expect(repository.findOne).toHaveBeenCalledWith({
       where: { id: 'store-id' },
-      select: ['id', 'ownerId', 'categoryId'],
+      select: ['id', 'ownerId', 'categoryId', 'closedAt'],
     });
   });
 

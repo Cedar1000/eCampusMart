@@ -27,6 +27,9 @@ import { AdminSearchController } from './search/admin-search.controller';
 import { AdminSearchService } from './search/admin-search.service';
 import { AdminStoresController } from './stores/admin-stores.controller';
 import { AdminStoresService } from './stores/admin-stores.service';
+import { AdminStoreActionsService } from './stores/admin-store-actions.service';
+import { AdminSubscriptionPlansController } from './subscription-plans/admin-subscription-plans.controller';
+import { AdminSubscriptionPlansService } from './subscription-plans/admin-subscription-plans.service';
 import { AdminTransactionsController } from './transactions/admin-transactions.controller';
 import { AdminTransactionsService } from './transactions/admin-transactions.service';
 import { AdminUsersController } from './users/admin-users.controller';
@@ -134,6 +137,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminSearchController,
     AdminUsersController,
     AdminStoresController,
+    AdminSubscriptionPlansController,
     AdminListingsController,
     AdminOrdersController,
     AdminTransactionsController,
@@ -154,6 +158,8 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminUsersService,
     AdminUserActionsService,
     AdminStoresService,
+    AdminStoreActionsService,
+    AdminSubscriptionPlansService,
     AdminProductsService,
     AdminServicesService,
     AdminHousingService,

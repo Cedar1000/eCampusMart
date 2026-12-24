@@ -14,6 +14,7 @@ import { ProductStore } from './entities/product-store.entity';
 import { ProductStoreCategory } from 'src/product-store-category/entities/product-store-category.entity';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
 import { ProductFavourite } from 'src/product-favourite/entities/product-favourite.entity';
+import { assertStoreOpen } from 'src/common/store-closure/store-closure';
 
 @Injectable()
 export class ProductStoreService {
@@ -100,7 +101,7 @@ export class ProductStoreService {
   private async assertOwner(id: string, userId: string) {
     const store = await this.productStoreRepo.findOne({
       where: { id },
-      select: ['id', 'userId', 'logoKey', 'bannerKey'],
+      select: ['id', 'userId', 'logoKey', 'bannerKey', 'closedAt'],
     });
 
     if (!store) throw new NotFoundException('No resource with that ID');
@@ -108,6 +109,9 @@ export class ProductStoreService {
     if (store.userId !== userId) {
       throw new ForbiddenException('You can only modify your own store');
     }
+
+    // A closed store can't be edited or deleted by its owner
+    assertStoreOpen(store);
 
     return store;
   }

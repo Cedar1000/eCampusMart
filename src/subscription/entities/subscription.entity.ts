@@ -49,6 +49,11 @@ export class Subscription extends BaseEntity {
   @Column({ default: false })
   isTrial: boolean;
 
+  // A free plan given by staff (admin issue #15): nothing is charged, there's
+  // no Paystack subscription, and it ends on expiresAt
+  @Column({ default: false })
+  isGranted: boolean;
+
   @Column()
   expiresAt: Date;
 }

@@ -9,6 +9,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { ProductStore } from 'src/product-store/entities/product-store.entity';
+import { assertStoreOpen } from 'src/common/store-closure/store-closure';
 
 @Injectable()
 export class ValidProductStoreGuard implements CanActivate {
@@ -25,7 +26,7 @@ export class ValidProductStoreGuard implements CanActivate {
     if (storeId) {
       const productStore = await this.productStoreRepository.findOne({
         where: { id: String(storeId) },
-        select: ['id', 'userId', 'categoryId'],
+        select: ['id', 'userId', 'categoryId', 'closedAt'],
       });
 
       if (!productStore) throw new NotFoundException('Product store not found');
@@ -37,6 +38,8 @@ export class ValidProductStoreGuard implements CanActivate {
           'You can only create products in your own store',
         );
       }
+
+      assertStoreOpen(productStore);
 
       if (!productStore.categoryId) {
         throw new BadRequestException('Product store has no category');
