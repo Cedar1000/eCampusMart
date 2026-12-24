@@ -197,12 +197,30 @@ export class AdminStoresService {
         banner: store.banner ?? null,
         category: category?.name ?? null,
         ratingsCount: store.ratingsCount ?? 0,
-        // Closing a store arrives with admin issue #15
-        closed: null,
+        closed: await this.closedOf(kind, id),
         subscriptionHistory: history,
         // Reports arrive with admin issue #18
         counts: { orders, reportsAgainst: 0 },
       },
+    };
+  }
+
+  // The contract's StoreDetail.closed: who closed it, when and why. The
+  // staff columns aren't selected by default (the app never gets them)
+  private async closedOf(kind: StoreKind, id: string) {
+    const repo =
+      kind === 'product' ? this.productStoreRepo : this.serviceStoreRepo;
+    const row = await (repo as Repository<ProductStore>).findOne({
+      where: { id },
+      select: ['id', 'closedAt', 'closedReason', 'closedById', 'closedByName'],
+    });
+    if (!row?.closedAt) return null;
+    return {
+      reason: row.closedReason ?? null,
+      by: row.closedById
+        ? { id: row.closedById, name: row.closedByName ?? '' }
+        : null,
+      at: row.closedAt,
     };
   }
 
@@ -231,7 +249,7 @@ export class AdminStoresService {
         id: row.id,
         status: row.status,
         isTrial: isRunningTrial(row, now),
-        isGranted: false,
+        isGranted: row.isGranted,
         plan: plan ? { id: plan.id, name: plan.name, type: plan.type } : null,
         amountKobo: Number(row.amount) || 0,
         expiresAt: row.expiresAt,
@@ -356,8 +374,7 @@ export class AdminStoresService {
       logo: store.logo ?? null,
       owner: userRef(store.userId ?? '', owners),
       campus: (store.campusId && campuses.get(store.campusId)) || null,
-      // Closing a store arrives with admin issue #15
-      status: 'open',
+      status: store.closedAt ? 'closed' : 'open',
       subscription: null,
       ratingsAverage: store.ratingsAverage ?? null,
       listingsCount: counts.get(store.id) ?? 0,
@@ -383,7 +400,7 @@ export class AdminStoresService {
       logo: store.logo ?? null,
       owner: userRef(store.ownerId, owners),
       campus: (store.campusId && campuses.get(store.campusId)) || null,
-      status: 'open',
+      status: store.closedAt ? 'closed' : 'open',
       subscription: plans.get(store.id) ?? null,
       ratingsAverage: store.ratingsAverage ?? null,
       listingsCount: counts.get(store.id) ?? 0,
@@ -446,13 +463,17 @@ export class AdminStoresService {
       const own = rows.filter((row) => row.storeId === store.id);
       const paid = own.filter((row) => PAID_STATUSES.includes(row.status));
       const latest = paid[0];
+      // A free plan staff gave is the plan while it lasts (admin issue #15)
+      const granted = paid.find(
+        (row) => row.isGranted && new Date(row.expiresAt) > now,
+      );
       const running = paid.find(
         (row) =>
           row !== latest &&
           row.status === SubscriptionStatus.NON_RENEWING &&
           new Date(row.expiresAt) > now,
       );
-      const current = running ?? latest ?? own[0];
+      const current = granted ?? running ?? latest ?? own[0];
 
       if (current) {
         const plan = plans.get(current.planId);
@@ -460,8 +481,7 @@ export class AdminStoresService {
           id: current.id,
           status: current.status,
           isTrial: isRunningTrial(current, now),
-          // Free plans given by staff arrive with admin issue #15
-          isGranted: false,
+          isGranted: current.isGranted,
           plan: plan ? { id: plan.id, name: plan.name, type: plan.type } : null,
           amountKobo: Number(current.amount) || 0,
           expiresAt: current.expiresAt,

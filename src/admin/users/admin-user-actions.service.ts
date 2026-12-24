@@ -157,10 +157,13 @@ export class AdminUserActionsService {
     const { name, auditLogId } = await this.dataSource.transaction(
       async (manager) => {
         const user = await this.lock(manager, id);
+
         const current = await this.suspensions.current(id, manager);
+
         if (current?.kind === 'ban') {
           throw invalidState(`${fullName(user)} is already banned`);
         }
+
         if (current) {
           await this.lift(manager, current, actor, 'Replaced by a ban');
         }
@@ -190,6 +193,7 @@ export class AdminUserActionsService {
     );
 
     await this.endSessions(id);
+
     return this.answer(id, auditLogId, `${name} is banned`);
   }
 

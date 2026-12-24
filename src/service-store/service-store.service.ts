@@ -22,6 +22,7 @@ import {
   isRunningTrial,
   PAID_STATUSES,
 } from './store-visibility';
+import { assertStoreOpen } from 'src/common/store-closure/store-closure';
 
 @Injectable()
 export class ServiceStoreService {
@@ -124,13 +125,20 @@ export class ServiceStoreService {
     if (paid.length) {
       const now = new Date();
       const [latest] = paid;
-      const running = paid.find(
-        (row) =>
-          row !== latest &&
-          row.status === SubscriptionStatus.NON_RENEWING &&
-          new Date(row.expiresAt) > now,
+      // A free plan staff gave (admin issue #15) is the plan while it lasts;
+      // the paid plan it replaced was set not to renew
+      const granted = paid.find(
+        (row) => row.isGranted && new Date(row.expiresAt) > now,
       );
-      const current = running ?? latest;
+      const running = granted
+        ? undefined
+        : paid.find(
+            (row) =>
+              row !== latest &&
+              row.status === SubscriptionStatus.NON_RENEWING &&
+              new Date(row.expiresAt) > now,
+          );
+      const current = granted ?? running ?? latest;
       const next = running ? latest : null;
 
       const plans = await this.subscriptionPlanRepo.find({
@@ -150,6 +158,8 @@ export class ServiceStoreService {
         // trial it's the first charge, when the plan starts being paid for
         endsAt: current.expiresAt,
         renews: current.status === SubscriptionStatus.ACTIVE,
+        // Given free by eCampusMart: nothing is charged, and it doesn't renew
+        isGranted: current.isGranted,
         // Only while the store isn't paying yet; the same date as endsAt
         trialEndsAt: isFreeTrial ? current.expiresAt : null,
         // The plan switched to, charged for the first time on startsAt
@@ -236,6 +246,13 @@ export class ServiceStoreService {
     id: string,
     updateServiceStoreDto: UpdateServiceStoreDto,
   ) {
+    assertStoreOpen(
+      await this.serviceStoreRepo.findOne({
+        where: { id },
+        select: ['id', 'closedAt'],
+      }),
+    );
+
     return await factory.updateOne(
       this.serviceStoreRepo,
       id,
@@ -247,10 +264,11 @@ export class ServiceStoreService {
   async deleteServiceStore(id: string) {
     const store = await this.serviceStoreRepo.findOne({
       where: { id },
-      select: ['id', 'logoKey', 'bannerKey'],
+      select: ['id', 'logoKey', 'bannerKey', 'closedAt'],
     });
 
     if (!store) throw new NotFoundException('No resource with that ID');
+    assertStoreOpen(store);
 
     await this.cancelPaystackSubscriptions(id);
 
@@ -271,7 +289,8 @@ export class ServiceStoreService {
   }
 
   // Stop Paystack billing first, so a failure leaves the store in place instead of charging for nothing
-  private async cancelPaystackSubscriptions(storeId: string) {
+  // Also used when staff close a store (admin issue #15)
+  async cancelPaystackSubscriptions(storeId: string) {
     const subscriptions = await this.subscriptionRepo.find({
       where: {
         storeId,

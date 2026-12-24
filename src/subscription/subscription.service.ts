@@ -41,6 +41,7 @@ import { asRecord, asString } from 'src/webhook/webhook.utils';
 import { formatDate } from 'src/webhook/subscription-webhook.emails';
 import { sendTemplate } from 'utils/sendEmail';
 import { storeNoticeEmail } from 'src/emails';
+import { assertStoreOpen } from 'src/common/store-closure/store-closure';
 
 interface PaystackInitializeResponse {
   status: boolean;
@@ -531,6 +532,9 @@ export class SubscriptionService {
     if (store.ownerId !== userId) {
       throw new BadRequestException('storeId does not belong to user');
     }
+
+    // A closed store can't take a plan, start its free plan or change plans
+    assertStoreOpen(store);
 
     return store;
   }
