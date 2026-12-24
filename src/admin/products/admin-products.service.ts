@@ -50,7 +50,7 @@ export class AdminProductsService implements ListingSource {
         userId: query.userId,
         storeId: query.storeId,
       }),
-      listingAnyOf(COLUMNS.title, query),
+      listingAnyOf(COLUMNS.title, query, this.kind),
     );
 
     return {

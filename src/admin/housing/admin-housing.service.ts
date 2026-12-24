@@ -52,7 +52,7 @@ export class AdminHousingService implements ListingSource {
         campusId: query.campusId,
         userId: query.userId,
       }),
-      listingAnyOf(COLUMNS.title, { ...query, nothing }),
+      listingAnyOf(COLUMNS.title, { ...query, nothing }, this.kind),
     );
 
     return {

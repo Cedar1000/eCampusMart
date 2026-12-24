@@ -1,4 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
+import { Raw } from 'typeorm';
 import { AdminSort, containing, idEquals, isUuid } from '../admin-query';
 
 // What the three listing kinds (products, services, housing) share in the
@@ -40,6 +41,8 @@ export interface ListingQuery {
   moderationStatus?: (typeof MODERATION_STATUSES)[number];
   // Match nothing, for filters on data that doesn't exist yet
   nothing?: boolean;
+  // Only listings with an open report
+  reported?: boolean;
 }
 
 export interface ListingPage {
@@ -132,8 +135,21 @@ export const titleOrId = (
   ];
 };
 
-export const listingAnyOf = (titleColumn: string, query: ListingQuery) => [
+// Listings of this kind with an open report from a user (admin issue #18)
+export const withOpenReports = (kind: ListingKind) =>
+  Raw(
+    (alias) =>
+      `CAST(${alias} AS text) IN (SELECT CAST("targetId" AS text) FROM "report" WHERE "targetType" = 'listing' AND "listingKind" = :reportedKind AND "status" = 'open')`,
+    { reportedKind: kind },
+  );
+
+export const listingAnyOf = (
+  titleColumn: string,
+  query: ListingQuery,
+  kind: ListingKind,
+) => [
   ...(query.nothing ? [[]] : []),
+  ...(query.reported ? [[{ id: withOpenReports(kind) }]] : []),
   ...(query.search?.trim() ? [titleOrId(titleColumn, query.search)] : []),
 ];
 

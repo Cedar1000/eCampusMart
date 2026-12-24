@@ -88,6 +88,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
 import { AdminWalletAdjustmentsController } from './wallet-adjustments/admin-wallet-adjustments.controller';
 import { AdminWalletAdjustmentsService } from './wallet-adjustments/admin-wallet-adjustments.service';
 import { WalletAdjustment } from './wallet-adjustments/wallet-adjustment.entity';
+import { Report } from 'src/report/entities/report.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
 // /auth, and the app's user middleware is not applied to these routes (see AppModule)
@@ -127,6 +128,7 @@ import { WalletAdjustment } from './wallet-adjustments/wallet-adjustment.entity'
       PushToken,
       PayoutAttempt,
       WalletAdjustment,
+      Report,
     ]),
     ProductModule,
     ServiceModule,

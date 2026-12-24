@@ -50,7 +50,7 @@ export class AdminServicesService implements ListingSource {
         ownerId: query.userId,
         storeId: query.storeId,
       }),
-      listingAnyOf(COLUMNS.title, query),
+      listingAnyOf(COLUMNS.title, query, this.kind),
     );
 
     return {
