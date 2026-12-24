@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import {
   Transaction,
   TransactionDescription,
@@ -17,6 +17,8 @@ import { User } from 'src/auth/entities/user.entity';
 import { walletFundedEmail } from 'src/emails';
 import { paymentMethodLabel } from 'src/emails/format';
 import { sendTemplate } from 'utils/sendEmail';
+import { PayoutAttempt } from 'src/wallet/entities/payout-attempt.entity';
+import { recordTransferStatus } from 'src/wallet/payouts';
 
 // A failed top-up can still be paid later on the same reference (e.g. after it expired)
 const UNPAID_STATUSES = [TransactionStatus.PENDING, TransactionStatus.FAILED];
@@ -28,6 +30,8 @@ const UNPAID_STATUSES = [TransactionStatus.PENDING, TransactionStatus.FAILED];
  */
 @Injectable()
 export class WalletWebhookService {
+  private readonly logger = new Logger('WalletWebhook');
+
   constructor(
     private readonly dataSource: DataSource,
 
@@ -65,14 +69,44 @@ export class WalletWebhookService {
     event: 'transfer.success' | 'transfer.failed' | 'transfer.reversed',
   ) {
     const completed = await this.dataSource.transaction(async (manager) => {
+      // A retry by staff has its own reference (admin issue #16), so the
+      // withdrawal is found by its own reference or its latest attempt's
       const transaction = await manager.findOne(Transaction, {
-        where: {
-          reference,
-          description: TransactionDescription.WITHDRAW,
-        },
+        where: [
+          { reference, description: TransactionDescription.WITHDRAW },
+          {
+            payoutReference: reference,
+            description: TransactionDescription.WITHDRAW,
+          },
+        ],
         lock: { mode: 'pessimistic_write' },
       });
-      if (!transaction || transaction.status === TransactionStatus.FAILED) {
+      if (!transaction) {
+        // An earlier attempt of a retried withdrawal: noted, but money only
+        // moves for the latest attempt
+        await this.noteOlderAttempt(manager, reference, event);
+        return null;
+      }
+
+      const transferStatus =
+        event === 'transfer.success'
+          ? 'success'
+          : event === 'transfer.reversed'
+            ? 'reversed'
+            : 'failed';
+      await recordTransferStatus(manager, reference, transferStatus);
+      // The row below is saved again, so it must carry the new status too
+      transaction.transferStatus = transferStatus;
+
+      if (transaction.status === TransactionStatus.FAILED) {
+        // The money was already returned to the wallet (staff marked it
+        // failed, or an earlier failure), yet Paystack says it reached the
+        // bank: the user has it twice. Finance recovers it by hand
+        if (event === 'transfer.success') {
+          this.logger.error(
+            `Withdrawal ${transaction.id} (${reference}) was paid by Paystack after its money was returned to the wallet: recover ${Number(transaction.amount) / 100} naira from the user`,
+          );
+        }
         return null;
       }
 
@@ -149,6 +183,36 @@ export class WalletWebhookService {
             },
           },
     );
+  }
+
+  // Paystack's outcome for an attempt that isn't the withdrawal's latest. A
+  // success here means the user was paid by an attempt staff then retried
+  private async noteOlderAttempt(
+    manager: EntityManager,
+    reference: string,
+    event: 'transfer.success' | 'transfer.failed' | 'transfer.reversed',
+  ) {
+    const attempt = await manager.findOne(PayoutAttempt, {
+      where: { reference },
+    });
+    if (!attempt) return;
+    await manager.update(
+      PayoutAttempt,
+      { reference },
+      {
+        transferStatus:
+          event === 'transfer.success'
+            ? 'success'
+            : event === 'transfer.reversed'
+              ? 'reversed'
+              : 'failed',
+      },
+    );
+    if (event === 'transfer.success') {
+      this.logger.error(
+        `An earlier payout attempt (${reference}) of withdrawal ${attempt.transactionId} was paid by Paystack after a retry: check the user wasn't paid twice`,
+      );
+    }
   }
 
   // Credits the wallet once, and only if Paystack took the amount and currency we expect

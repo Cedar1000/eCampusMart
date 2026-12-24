@@ -24,6 +24,17 @@ const setup = (status = TransactionStatus.PENDING) => {
       entity === Transaction ? withdrawal : entity === Wallet ? wallet : null,
     ),
     save: jest.fn(),
+    // Paystack's transfer status on the attempt and the withdrawal (admin #16)
+    update: jest.fn(),
+    createQueryBuilder: () => {
+      const query = {
+        update: () => query,
+        set: () => query,
+        where: () => query,
+        execute: jest.fn(),
+      };
+      return query;
+    },
   };
   const push = { send: jest.fn() };
   const service = new WalletWebhookService(

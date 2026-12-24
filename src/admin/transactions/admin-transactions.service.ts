@@ -2,7 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { notFound } from '../admin-errors';
 import { IsIn, IsOptional, IsUUID } from 'class-validator';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
+import { PayoutAttempt } from 'src/wallet/entities/payout-attempt.entity';
 import { BankAccount } from 'src/bank-account/entities/bank-account.entity';
 import {
   Transaction,
@@ -78,10 +79,10 @@ export interface TransactionSummary {
 const SORTS = ['createdAt', 'amountKobo'] as const;
 const COLUMNS = { createdAt: 'createdAt', amountKobo: 'amount' } as const;
 
-// Paystack's transfer status isn't stored yet, so a withdrawal's is read from
-// the transaction: the money leaves the wallet when the transfer starts
-// (pending), and comes back if it fails or is reversed (failed). "otp" and
-// "reversed" can't be told apart from those yet
+// Paystack's transfer status is stored on withdrawals made since admin issue
+// #16 (transferStatus). Older ones have none, so theirs is read from the
+// transaction: the money leaves the wallet when the transfer starts (pending)
+// and comes back if it fails or is reversed (failed)
 const TRANSFER_FROM_STATUS: Record<TransactionStatus, TransferStatus> = {
   [TransactionStatus.PENDING]: 'pending',
   [TransactionStatus.SUCCESS]: 'success',
@@ -95,10 +96,10 @@ const STATUS_FROM_TRANSFER: Partial<Record<TransferStatus, TransactionStatus>> =
   };
 
 export const transferStatusOf = (
-  transaction: Pick<Transaction, 'description' | 'status'>,
-) =>
+  transaction: Pick<Transaction, 'description' | 'status' | 'transferStatus'>,
+): TransferStatus | null =>
   transaction.description === TransactionDescription.WITHDRAW
-    ? TRANSFER_FROM_STATUS[transaction.status]
+    ? (transaction.transferStatus ?? TRANSFER_FROM_STATUS[transaction.status])
     : null;
 
 export const transactionSearch = (term: string): Record<string, unknown>[] => {
@@ -118,6 +119,8 @@ export class AdminTransactionsService {
     private readonly transactionRepo: Repository<Transaction>,
     @InjectRepository(BankAccount)
     private readonly bankAccountRepo: Repository<BankAccount>,
+    @InjectRepository(PayoutAttempt)
+    private readonly attemptRepo: Repository<PayoutAttempt>,
   ) {}
 
   // The customer 360 for one transaction (getTransaction)
@@ -149,24 +152,42 @@ export class AdminTransactionsService {
         beforeBalanceKobo: kobo(transaction.beforeBalance),
         afterBalanceKobo: kobo(transaction.afterBalance),
         counterpartyId: transaction.counterpartyId ?? null,
+        // The latest attempt's
         transferCode: transaction.transferCode ?? null,
         paystackDashboardUrl: null,
         bankAccount,
-        // Only the transfer that was started is stored, not each try, so a
-        // withdrawal shows one attempt with its current status
-        payoutAttempts: withdrawal
-          ? [
-              {
-                at: transaction.createdAt,
-                transferStatus: transferStatusOf(transaction),
-                message: null,
-              },
-            ]
-          : [],
+        payoutAttempts: withdrawal ? await this.attemptsOf(transaction) : [],
         // Wallet adjustments arrive with admin issue #17
         relatedAdjustmentId: null,
       },
     };
+  }
+
+  // Every time the withdrawal was sent to Paystack, oldest first: the user's
+  // own, then any staff retries. Withdrawals from before attempts were stored
+  // show one attempt, from the transaction itself
+  private async attemptsOf(transaction: Transaction) {
+    const attempts = await this.attemptRepo.find({
+      where: { transactionId: transaction.id },
+      order: { createdAt: 'ASC' },
+    });
+    if (!attempts.length) {
+      return [
+        {
+          at: transaction.createdAt,
+          transferStatus: transferStatusOf(transaction),
+          message: null,
+        },
+      ];
+    }
+    return attempts.map((attempt) => ({
+      at: attempt.createdAt,
+      transferStatus: attempt.transferStatus,
+      message: attempt.message,
+      ...(attempt.staffId
+        ? { staff: { id: attempt.staffId, name: attempt.staffName ?? '' } }
+        : {}),
+    }));
   }
 
   // A withdrawal doesn't store which bank account it went to, only the
@@ -201,17 +222,23 @@ export class AdminTransactionsService {
     let impossible = description === 'adjustment';
 
     if (dto.transferStatus) {
-      const fromTransfer = STATUS_FROM_TRANSFER[dto.transferStatus];
       if (
-        !fromTransfer ||
-        (description &&
-          description !== String(TransactionDescription.WITHDRAW)) ||
-        (status && status !== fromTransfer)
+        description &&
+        description !== String(TransactionDescription.WITHDRAW)
       ) {
         impossible = true;
       }
       description = TransactionDescription.WITHDRAW;
-      status = fromTransfer;
+      // The stored status, or for older withdrawals the one their own status
+      // implies. A status filter applies to both
+      const fromTransfer = STATUS_FROM_TRANSFER[dto.transferStatus];
+      anyOf.push([
+        { transferStatus: dto.transferStatus, ...(status ? { status } : {}) },
+        ...(fromTransfer && (!status || status === fromTransfer)
+          ? [{ transferStatus: IsNull(), status: fromTransfer }]
+          : []),
+      ]);
+      status = undefined;
     }
 
     // Transactions belong to a wallet, and a wallet to a user
