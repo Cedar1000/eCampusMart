@@ -87,4 +87,14 @@ export class Transaction extends BaseEntity {
 
   @Column({ nullable: true, select: false, type: 'varchar' })
   transferCode?: string | null;
+
+  // Withdrawals only: Paystack's status for the latest payout attempt, and
+  // that attempt's reference (the transaction's own for the first attempt;
+  // admin issue #16). Null on older withdrawals and on everything else
+  @Column({ nullable: true, type: 'varchar' })
+  transferStatus?: 'otp' | 'pending' | 'success' | 'failed' | 'reversed' | null;
+
+  @Index()
+  @Column({ nullable: true, type: 'varchar' })
+  payoutReference?: string | null;
 }

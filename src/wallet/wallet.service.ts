@@ -15,6 +15,8 @@ import { createHash, randomBytes, randomInt, randomUUID } from 'crypto';
 import { InitializeTransactionDto } from './dto/initialize-transaction.dto';
 
 import generateReference from 'utils/generateReference';
+import { PayoutAttempt } from './entities/payout-attempt.entity';
+import { recordTransferStatus, toTransferStatus } from './payouts';
 import { Wallet } from './entities/wallet.entity';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, MoreThan, Repository } from 'typeorm';
@@ -540,7 +542,7 @@ export class WalletService {
 
       await manager.save(wallet);
 
-      await manager.save(
+      const withdrawal = await manager.save(
         manager.create(Transaction, {
           walletId: wallet.id,
           amount: payload.amount,
@@ -553,6 +555,17 @@ export class WalletService {
           currency: 'NGN',
           expiresAt: new Date(),
           counterpartyName: String(account.accountName || ''),
+          payoutReference: reference,
+          transferStatus: 'pending',
+        }),
+      );
+      // The first payout attempt; staff retries add more (admin issue #16)
+      await manager.save(
+        manager.create(PayoutAttempt, {
+          transactionId: withdrawal.id,
+          reference,
+          recipientCode,
+          transferStatus: 'pending',
         }),
       );
     });
@@ -574,14 +587,12 @@ export class WalletService {
 
       const transferCode = String(transfer.transfer_code || '');
 
-      if (transferCode) {
-        await this.transactionRepository
-          .createQueryBuilder()
-          .update(Transaction)
-          .set({ transferCode })
-          .where('reference = :reference', { reference })
-          .execute();
-      }
+      await recordTransferStatus(
+        this.dataSource.manager,
+        reference,
+        toTransferStatus(status) ?? 'pending',
+        { transferCode: transferCode || undefined },
+      );
       return {
         status: 'success',
         message:
@@ -630,12 +641,12 @@ export class WalletService {
         );
       }
       const transferCode = String(transfer.transfer_code || '');
-      if (transferCode) {
-        await this.transactionRepository.update(
-          { reference },
-          { transferCode },
-        );
-      }
+      await recordTransferStatus(
+        this.dataSource.manager,
+        reference,
+        toTransferStatus(status) ?? 'pending',
+        { transferCode: transferCode || undefined },
+      );
       return {
         status: 'success',
         message: 'Withdrawal is awaiting Paystack confirmation',
@@ -672,6 +683,14 @@ export class WalletService {
         transaction.transferCode,
         otp,
       );
+      const finalized = toTransferStatus(transfer.status);
+      if (finalized) {
+        await recordTransferStatus(
+          this.dataSource.manager,
+          transaction.payoutReference ?? reference,
+          finalized,
+        );
+      }
       return {
         status: 'success',
         data: {
@@ -705,6 +724,7 @@ export class WalletService {
       transaction.beforeBalance = wallet.balance;
       transaction.afterBalance = wallet.balance;
       await manager.save([wallet, transaction]);
+      await recordTransferStatus(manager, reference, 'failed');
     });
   }
 

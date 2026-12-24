@@ -32,6 +32,8 @@ import { AdminSubscriptionPlansController } from './subscription-plans/admin-sub
 import { AdminSubscriptionPlansService } from './subscription-plans/admin-subscription-plans.service';
 import { AdminTransactionsController } from './transactions/admin-transactions.controller';
 import { AdminTransactionsService } from './transactions/admin-transactions.service';
+import { AdminPayoutsService } from './transactions/admin-payouts.service';
+import { PayoutAttempt } from 'src/wallet/entities/payout-attempt.entity';
 import { AdminUsersController } from './users/admin-users.controller';
 import { AdminUsersService } from './users/admin-users.service';
 import { AdminUserActionsService } from './users/admin-user-actions.service';
@@ -120,6 +122,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
       ServiceCategory,
       Transaction,
       PushToken,
+      PayoutAttempt,
     ]),
     ProductModule,
     ServiceModule,
@@ -167,6 +170,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminListingActionsService,
     AdminOrdersService,
     AdminTransactionsService,
+    AdminPayoutsService,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,
