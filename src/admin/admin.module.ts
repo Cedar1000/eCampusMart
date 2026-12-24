@@ -29,6 +29,8 @@ import { AdminTransactionsController } from './transactions/admin-transactions.c
 import { AdminTransactionsService } from './transactions/admin-transactions.service';
 import { AdminUsersController } from './users/admin-users.controller';
 import { AdminUsersService } from './users/admin-users.service';
+import { AdminUserActionsService } from './users/admin-user-actions.service';
+import { PushToken } from 'src/notification/entities/push-token.entity';
 import { User } from 'src/auth/entities/user.entity';
 import { Campus } from 'src/campus/entities/campus.entity';
 import { Housing } from 'src/housing/entities/housing.entity';
@@ -112,6 +114,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
       Review,
       ServiceCategory,
       Transaction,
+      PushToken,
     ]),
     ProductModule,
     ServiceModule,
@@ -146,6 +149,7 @@ import { AdminStaffService } from './staff/admin-staff.service';
     AdminRefsService,
     AdminSearchService,
     AdminUsersService,
+    AdminUserActionsService,
     AdminStoresService,
     AdminProductsService,
     AdminServicesService,

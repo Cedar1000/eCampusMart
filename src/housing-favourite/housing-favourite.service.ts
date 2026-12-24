@@ -17,6 +17,7 @@ import {
 
 import { CreateHousingFavouriteDto } from './dto/create-housing-favourite.dto';
 import { HousingFavourite } from './entities/housing-favourite.entity';
+import { notHiddenListing } from 'src/suspension/listing-visibility';
 
 interface HousingFavJobData {
   userId: string;
@@ -86,8 +87,11 @@ export class HousingFavouriteService {
     return data;
   }
 
+  // Favourites of a suspended or banned owner's listings are left out
   async findAll(query: IQuery) {
-    return await factory.getAll(this.housingFavRepo, query);
+    return await factory.getAll(this.housingFavRepo, query, {
+      housingId: notHiddenListing('housing'),
+    });
   }
 
   async remove(housingId: string, user: User) {

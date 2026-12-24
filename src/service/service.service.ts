@@ -15,6 +15,7 @@ import { SERVICE_QUE, SERVICE_STORE_COUNT_JOB } from './service.constant';
 import { ServiceViewService } from 'src/service-view/service-view.service';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
 import { toMediaColumns } from 'src/common/listing-media/listing-media';
+import { VISIBLE_LISTINGS } from 'src/suspension/listing-visibility';
 
 interface ServiceStoreCountJobData {
   storeId: string;
@@ -97,7 +98,12 @@ export class ServiceService {
       query.status = ServiceStatus.ACTIVE;
     }
 
-    return await factory.getAll(this.serviceRepo, query);
+    // Others never see a suspended or banned owner's services
+    return await factory.getAll(
+      this.serviceRepo,
+      query,
+      isOwnView ? {} : VISIBLE_LISTINGS,
+    );
   }
 
   async findOne(id: string, query: IQuery) {

@@ -1,6 +1,12 @@
 import { AuthService, emailSearchOf } from './auth.service';
 import { User } from './entities/user.entity';
 
+// Lets every user through: these specs aren't about suspensions
+const allowAll = {
+  assertCanUse: () => Promise.resolve(),
+  assertCanUseById: () => Promise.resolve(),
+} as never;
+
 describe('emailSearchOf', () => {
   it('matches exact ?email= values, as typed', () => {
     const matches = emailSearchOf({ email: 'ada@x.com,ben@x.com' } as never);
@@ -62,6 +68,7 @@ describe('AuthService.findAll emails', () => {
       unused,
       unused,
       unused,
+      allowAll,
     );
     const result = await service.findAll(query, VIEWER);
     return result.data as Record<string, unknown>[];

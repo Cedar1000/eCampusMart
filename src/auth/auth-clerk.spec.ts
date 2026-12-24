@@ -9,6 +9,12 @@ jest.mock('utils/sendEmail', () =>
 );
 import sendEmail from 'utils/sendEmail';
 
+// Lets every user through: these specs aren't about suspensions
+const allowAll = {
+  assertCanUse: () => Promise.resolve(),
+  assertCanUseById: () => Promise.resolve(),
+} as never;
+
 jest.mock('utils/signToken', () => ({
   signToken: (id: string) => ({ token: `token-${id}`, refreshToken: 'r' }),
 }));
@@ -95,6 +101,9 @@ describe('AuthService Clerk sign-in', () => {
       stores as never,
       clerkService as never,
       unused,
+      unused,
+      unused,
+      allowAll,
     );
   });
 

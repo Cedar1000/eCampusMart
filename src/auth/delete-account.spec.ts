@@ -6,6 +6,12 @@ import { signToken } from 'utils/signToken';
 import { AuthService } from './auth.service';
 import { ProtectMiddleware } from './middlewares/protect.middleware';
 
+// Lets every user through: these specs aren't about suspensions
+const allowAll = {
+  assertCanUse: () => Promise.resolve(),
+  assertCanUseById: () => Promise.resolve(),
+} as never;
+
 const USER = 'user-1';
 
 beforeAll(() => {
@@ -56,6 +62,7 @@ describe('DELETE /auth/me', () => {
       dataSource as never,
       pushTokens as never,
       chatGateway as never,
+      allowAll,
     );
 
     return { service, row, pushTokens, chatGateway, clerk };
@@ -104,7 +111,7 @@ describe('requests from a deleted account', () => {
     };
     const next = jest.fn();
 
-    await new ProtectMiddleware(repo as never).use(
+    await new ProtectMiddleware(repo as never, allowAll).use(
       {
         headers: { authorization: `Bearer ${signToken(USER, 0).token}` },
       } as Request,

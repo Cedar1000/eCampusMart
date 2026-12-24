@@ -10,6 +10,8 @@ import { Product } from 'src/product/entities/product.entity';
 import { Service } from 'src/service/entities/service.entity';
 import { SupportConversation } from 'src/support/entities/support-conversation.entity';
 import { Wallet } from 'src/wallet/entities/wallet.entity';
+import { SuspensionService } from 'src/suspension/suspension.service';
+import type { UserSuspension } from 'src/suspension/user-suspension.entity';
 import { notFound } from '../admin-errors';
 import { AdminStoresService } from '../stores/admin-stores.service';
 import * as factory from 'utils/handlerFactory';
@@ -66,6 +68,7 @@ const SORTS = ['createdAt', 'lastLoggedIn', 'email'] as const;
 // What staff may see of a user. Never the password, NIN, OTPs or tokens
 export const USER_SUMMARY_FIELDS = [
   'id',
+  'accountStatus',
   'firstName',
   'lastName',
   'email',
@@ -135,6 +138,7 @@ export class AdminUsersService {
     private readonly supportRepo: Repository<SupportConversation>,
     private readonly refs: AdminRefsService,
     private readonly stores: AdminStoresService,
+    private readonly suspensions: SuspensionService,
   ) {}
 
   async list(dto: ListUsersDto) {
@@ -142,9 +146,6 @@ export class AdminUsersService {
     const sort = parseSort(dto.sort, SORTS);
     const anyOf: Record<string, unknown>[][] = [];
 
-    // Suspending and banning arrive with admin issue #13; until then every
-    // account is active
-    if (dto.accountStatus && dto.accountStatus !== 'active') anyOf.push([]);
     if (dto.search?.trim()) anyOf.push(userSearch(dto.search));
 
     const result = await factory.getAll(
@@ -155,7 +156,11 @@ export class AdminUsersService {
         sort: factorySort(sort.key, sort.descending),
         fields: USER_SUMMARY_FIELDS,
       },
-      defined({ campusId: dto.campusId, kycStatus: dto.kycStatus }),
+      defined({
+        campusId: dto.campusId,
+        kycStatus: dto.kycStatus,
+        accountStatus: dto.accountStatus,
+      }),
       anyOf,
     );
 
@@ -192,11 +197,12 @@ export class AdminUsersService {
       .getOne();
     if (!user) throw notFound('No user with that ID');
 
-    const [campuses, wallet, stores, counts] = await Promise.all([
+    const [campuses, wallet, stores, counts, suspension] = await Promise.all([
       this.refs.campuses([user.campusId]),
       this.walletRepo.findOneBy({ userId: id }),
       this.stores.list({ ownerId: id, limit: 100 }),
       this.counts(id),
+      this.suspensions.current(id),
     ]);
 
     return {
@@ -227,8 +233,7 @@ export class AdminUsersService {
           failedAttempts: user.transactionPinAttempts ?? 0,
           lockedUntil: user.transactionPinLockedUntil ?? null,
         },
-        // Suspensions and bans arrive with admin issue #13
-        suspension: null,
+        suspension: suspension && toSuspensionView(suspension),
         stores: stores.data,
         counts,
         // Flags arrive with their own issue
@@ -276,6 +281,16 @@ export class AdminUsersService {
   }
 }
 
+// The contract's UserDetail.suspension: the current suspension or ban
+export const toSuspensionView = (row: UserSuspension) => ({
+  kind: row.kind,
+  reason: row.reason,
+  messageToUser: row.messageToUser,
+  by: { id: row.staffId, name: row.staffName },
+  at: row.createdAt,
+  until: row.until,
+});
+
 export const toUserSummary = (
   user: User,
   campuses: Map<string, CampusRef>,
@@ -288,7 +303,7 @@ export const toUserSummary = (
     : null,
   photo: user.photo ?? null,
   campus: (user.campusId && campuses.get(user.campusId)) || null,
-  accountStatus: 'active',
+  accountStatus: user.accountStatus ?? 'active',
   kycStatus: user.kycStatus ?? 'unverified',
   createdAt: user.createdAt,
   lastLoggedIn: user.lastLoggedIn ?? null,

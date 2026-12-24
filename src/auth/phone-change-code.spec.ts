@@ -2,6 +2,12 @@ import { BadRequestException } from '@nestjs/common';
 
 import { AuthService } from './auth.service';
 
+// Lets every user through: these specs aren't about suspensions
+const allowAll = {
+  assertCanUse: () => Promise.resolve(),
+  assertCanUseById: () => Promise.resolve(),
+} as never;
+
 describe('POST /auth/change-phone/verify', () => {
   it('returns 400, not 401, for a wrong code, and counts the attempt', async () => {
     const row = {
@@ -35,6 +41,7 @@ describe('POST /auth/change-phone/verify', () => {
       unused,
       unused,
       unused,
+      allowAll,
     );
 
     // A 401 would sign the user out of the app

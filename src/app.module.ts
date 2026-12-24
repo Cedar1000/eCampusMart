@@ -16,6 +16,7 @@ import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
 
 import { ProtectMiddleware } from './auth/middlewares/protect.middleware';
+import { SuspensionModule } from './suspension/suspension.module';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { User } from './auth/entities/user.entity';
 import { DatabaseModule } from './database/database.module';
@@ -65,6 +66,7 @@ import { SupportModule } from './support/support.module';
     }),
     DatabaseModule,
     AuthModule,
+    SuspensionModule,
     CampusModule,
     TypeOrmModule.forFeature([User]),
     ProductModule,

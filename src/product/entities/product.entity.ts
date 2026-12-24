@@ -75,6 +75,11 @@ export class Product extends BaseEntity {
   @Column({ type: 'enum', enum: ProductStatus, default: ProductStatus.ACTIVE })
   status: ProductStatus;
 
+  // Hidden from everyone else while the owner is suspended or banned, without
+  // touching the owner's own status (admin issue #13)
+  @Column({ default: false })
+  ownerSuspended: boolean;
+
   @Column({
     type: 'enum',
     enum: ProductCondition,

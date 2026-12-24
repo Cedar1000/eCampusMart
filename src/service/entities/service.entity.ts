@@ -40,6 +40,11 @@ export class Service extends BaseEntity {
   @Column({ type: 'enum', enum: ServiceStatus, default: ServiceStatus.ACTIVE })
   status: ServiceStatus;
 
+  // Hidden from everyone else while the owner is suspended or banned, without
+  // touching the owner's own status (admin issue #13)
+  @Column({ default: false })
+  ownerSuspended: boolean;
+
   @Column()
   campusId?: string;
 

@@ -28,6 +28,10 @@ import { IncludeIsLikedInterceptor } from './interceptors/has-liked-housing.inte
 import { HasHousingUploadBalanceGuard } from './guards/has-housing-upload-balance.guard';
 
 import { HousingStatus } from './enums/housing-status.enum';
+import {
+  assertListingVisible,
+  VISIBLE_LISTINGS,
+} from 'src/suspension/listing-visibility';
 @Controller('housings')
 export class HousingController {
   constructor(private readonly housingService: HousingService) {}
@@ -61,7 +65,8 @@ export class HousingController {
 
     if (query.search) query.search = `title,${query.search}`;
 
-    return this.housingService.findAll(query);
+    // Others never see a suspended or banned owner's housing
+    return this.housingService.findAll(query, VISIBLE_LISTINGS);
   }
 
   @Get('my-listings')
@@ -80,7 +85,7 @@ export class HousingController {
   findOne(@Param('id', ParseUUIDPipe) id: string, @Query() query: IQuery) {
     query.relations = 'images';
 
-    return this.housingService.findOne(id, query);
+    return this.housingService.findOne(id, query).then(assertListingVisible);
   }
 
   @Patch(':id')

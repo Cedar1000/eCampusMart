@@ -18,6 +18,11 @@ export class Housing extends BaseEntity {
   @Column({ type: 'enum', enum: HousingStatus, default: HousingStatus.ACTIVE })
   status: HousingStatus;
 
+  // Hidden from everyone else while the owner is suspended or banned, without
+  // touching the owner's own status (admin issue #13)
+  @Column({ default: false })
+  ownerSuspended: boolean;
+
   // Optional: some campuses have no areas set up
   @Column({ nullable: true })
   locationId?: string;

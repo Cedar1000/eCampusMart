@@ -3,6 +3,12 @@ import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { UpdateUserDto } from './dto/update-user.dto';
 
+// Lets every user through: these specs aren't about suspensions
+const allowAll = {
+  assertCanUse: () => Promise.resolve(),
+  assertCanUseById: () => Promise.resolve(),
+} as never;
+
 const USER = 'user-1';
 const OLD_CAMPUS = '11111111-1111-4111-8111-111111111111';
 const NEW_CAMPUS = '22222222-2222-4222-8222-222222222222';
@@ -40,6 +46,7 @@ describe('changing campus', () => {
       {} as never,
       {} as never,
       {} as never,
+      allowAll,
     );
   });
 
