@@ -26,7 +26,7 @@ import {
   formatNaira,
 } from 'src/notification/notification.service';
 import { NotificationType } from 'src/notification/entities/notification.entity';
-import { HOUSING_LISTING_FEE } from 'src/fees/fees.constants';
+import { FeesService } from 'src/fees/fees.service';
 import { toMediaColumns } from 'src/common/listing-media/listing-media';
 import { assertNotRemoved } from 'src/suspension/listing-visibility';
 
@@ -46,12 +46,16 @@ export class HousingService {
     private readonly listingCleanupService: ListingCleanupService,
 
     private readonly notificationService: NotificationService,
+
+    private readonly fees: FeesService,
   ) {}
 
   async create(createHousingDto: CreateHousingDto) {
     const { images, ...housingData } = createHousingDto;
 
     const reference = generateReference();
+    // The current fee (admin issue #24), in kobo
+    const listingFee = (await this.fees.current()).housingPerListing;
 
     const created = await this.dataSource.transaction(async (manager) => {
       const wallet = await manager.findOne(Wallet, {
@@ -63,7 +67,7 @@ export class HousingService {
 
       const beforeBalance = Number(wallet.balance);
 
-      if (beforeBalance < HOUSING_LISTING_FEE) {
+      if (beforeBalance < listingFee) {
         throw new ForbiddenException(
           'Insufficient wallet balance to upload housing',
         );
@@ -79,7 +83,7 @@ export class HousingService {
         await manager.save(HousingImage, housingImages);
       }
 
-      const afterBalance = beforeBalance - HOUSING_LISTING_FEE;
+      const afterBalance = beforeBalance - listingFee;
 
       wallet.balance = afterBalance;
 
@@ -89,7 +93,7 @@ export class HousingService {
         Transaction,
         manager.create(Transaction, {
           walletId: wallet.id,
-          amount: HOUSING_LISTING_FEE,
+          amount: listingFee,
           type: TransactionType.DEBIT,
           status: TransactionStatus.SUCCESS,
           reference,
@@ -115,10 +119,10 @@ export class HousingService {
       userId: created.data.userId,
       type: NotificationType.WALLET_DEBITED,
       title: 'Wallet debited',
-      body: `${formatNaira(HOUSING_LISTING_FEE)} listing fee debited.`,
+      body: `${formatNaira(listingFee)} listing fee debited.`,
       data: {
         reference,
-        amount: HOUSING_LISTING_FEE / 100,
+        amount: listingFee / 100,
         housingId: created.data.id,
       },
     });

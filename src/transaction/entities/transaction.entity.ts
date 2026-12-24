@@ -22,6 +22,8 @@ export enum TransactionDescription {
   RESTOCK = 'restock',
   HOUSING_UPLOAD = 'housing-upload',
   STORE_SUBSCRIPTION = 'store-subscription',
+  // The service listing fee, when a super-admin sets one (admin issue #24)
+  SERVICE_UPLOAD = 'service-upload',
   // A manual credit or debit by eCampusMart staff (admin issue #17)
   ADJUSTMENT = 'adjustment',
 }

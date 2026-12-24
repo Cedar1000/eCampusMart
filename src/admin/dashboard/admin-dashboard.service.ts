@@ -57,6 +57,7 @@ type Area = keyof typeof ACTS_ON;
 
 const LISTING_FEES = [
   TransactionDescription.PRODUCT_UPLOAD,
+  TransactionDescription.SERVICE_UPLOAD,
   TransactionDescription.RESTOCK,
   TransactionDescription.HOUSING_UPLOAD,
 ];

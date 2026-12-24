@@ -97,6 +97,8 @@ import { AdminFlagsController } from './flags/admin-flags.controller';
 import { AdminFlagsService } from './flags/admin-flags.service';
 import { Flag } from './flags/flag.entity';
 import { FlagsSweep } from './flags/flags.sweep';
+import { AdminConfigService } from './config/admin-config.service';
+import { AdminFeesController } from './config/admin-fees.controller';
 import { UserWarning } from './users/user-warning.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
@@ -165,6 +167,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminReportsController,
     AdminReviewsController,
     AdminFlagsController,
+    AdminFeesController,
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
@@ -197,6 +200,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminReviewsService,
     AdminFlagsService,
     FlagsSweep,
+    AdminConfigService,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,

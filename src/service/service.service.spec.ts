@@ -1,3 +1,5 @@
+import { FeesService } from 'src/fees/fees.service';
+import { NotificationService } from 'src/notification/notification.service';
 import { ListingCleanupService } from 'src/common/listing-cleanup/listing-cleanup.service';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -43,6 +45,12 @@ describe('ServiceService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ServiceService,
+        // The service listing fee (admin issue #24)
+        {
+          provide: FeesService,
+          useValue: { current: () => Promise.resolve({ servicePerListing: 0 }) },
+        },
+        { provide: NotificationService, useValue: {} },
         {
           provide: getRepositoryToken(Service),
           useValue: serviceRepo,

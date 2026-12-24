@@ -83,6 +83,15 @@ describe('ProductService.restock', () => {
       dataSource as never,
       {} as never,
       notifications as never,
+      // The default fees (admin issue #24)
+      {
+        current: () =>
+          Promise.resolve({
+            productPerUnit: 10000,
+            servicePerListing: 0,
+            housingPerListing: 50000,
+          }),
+      } as never,
     );
   });
 

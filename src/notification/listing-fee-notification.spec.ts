@@ -33,6 +33,15 @@ describe('listing fee notifications', () => {
       fakeDataSource() as never,
       {} as never,
       notifications as never,
+      // The default fees (admin issue #24)
+      {
+        current: () =>
+          Promise.resolve({
+            productPerUnit: 10000,
+            servicePerListing: 0,
+            housingPerListing: 50000,
+          }),
+      } as never,
     );
 
     await service.create({ userId: 'user-1', quantity: 3, name: 'charger' });
@@ -58,6 +67,15 @@ describe('listing fee notifications', () => {
       fakeDataSource() as never,
       {} as never,
       notifications as never,
+      // The default fees (admin issue #24)
+      {
+        current: () =>
+          Promise.resolve({
+            productPerUnit: 10000,
+            servicePerListing: 0,
+            housingPerListing: 50000,
+          }),
+      } as never,
     );
 
     await service.create({ userId: 'user-1' } as never);
@@ -83,6 +101,15 @@ describe('listing fee notifications', () => {
       fakeDataSource(0) as never,
       {} as never,
       notifications as never,
+      // The default fees (admin issue #24)
+      {
+        current: () =>
+          Promise.resolve({
+            productPerUnit: 10000,
+            servicePerListing: 0,
+            housingPerListing: 50000,
+          }),
+      } as never,
     );
 
     await expect(

@@ -56,6 +56,15 @@ const setup = ({
     dataSource as never,
     {} as never,
     { create: jest.fn() } as never,
+    // The default fees (admin issue #24)
+    {
+      current: () =>
+        Promise.resolve({
+          productPerUnit: 10000,
+          servicePerListing: 0,
+          housingPerListing: 50000,
+        }),
+    } as never,
   );
 
   return { service, manager, productRepo };

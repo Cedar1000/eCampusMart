@@ -11,13 +11,14 @@ import { Request, Response } from 'express';
 import { User } from 'src/auth/entities/user.entity';
 import { Wallet } from 'src/wallet/entities/wallet.entity';
 import { Repository } from 'typeorm';
-import { HOUSING_LISTING_FEE } from 'src/fees/fees.constants';
+import { FeesService } from 'src/fees/fees.service';
 
 @Injectable()
 export class HasHousingUploadBalanceGuard implements CanActivate {
   constructor(
     @InjectRepository(Wallet)
     private readonly walletRepo: Repository<Wallet>,
+    private readonly fees: FeesService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -37,7 +38,8 @@ export class HasHousingUploadBalanceGuard implements CanActivate {
 
     if (!wallet) throw new NotFoundException('User does not have a wallet');
 
-    if (Number(wallet.balance) < HOUSING_LISTING_FEE) {
+    const { housingPerListing } = await this.fees.current();
+    if (Number(wallet.balance) < housingPerListing) {
       throw new ForbiddenException(
         'Insufficient wallet balance to upload housing',
       );
