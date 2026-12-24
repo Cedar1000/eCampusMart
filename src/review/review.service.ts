@@ -35,6 +35,40 @@ const RECEIVER_ENTITY = {
   [ReviewPartyType.SERVICE_STORE]: ServiceStore,
 };
 
+// Recounts the receiver's ratingsCount and ratingsAverage from their reviews,
+// leaving out ones staff removed. The receiver's row is locked first, so two
+// reviews at once are counted one after the other and neither is lost
+export const recountRatings = async (
+  manager: EntityManager,
+  { receiverId, receiverType }: Pick<Review, 'receiverId' | 'receiverType'>,
+) => {
+  const receiver = RECEIVER_ENTITY[receiverType];
+
+  await manager
+    .createQueryBuilder(receiver, 'receiver')
+    .setLock('pessimistic_write')
+    .where('receiver.id = :id', { id: receiverId })
+    .select('receiver.id')
+    .getOne();
+
+  const totals = await manager
+    .createQueryBuilder(Review, 'review')
+    .select('COUNT(*)', 'count')
+    .addSelect('AVG(review.rating)', 'average')
+    .where('review."receiverId" = :receiverId', { receiverId })
+    .andWhere('review."receiverType" = :receiverType', { receiverType })
+    .andWhere(`review."moderationStatus" = 'visible'`)
+    .getRawOne<{ count: string; average: string | null }>();
+
+  const count = Number(totals?.count ?? 0);
+
+  await manager.update(receiver, receiverId, {
+    ratingsCount: count,
+    // Rounded to 2 decimals, e.g. 4.67
+    ratingsAverage: count ? Math.round(Number(totals?.average) * 100) / 100 : 0,
+  });
+};
+
 @Injectable()
 export class ReviewService {
   constructor(
@@ -52,8 +86,11 @@ export class ReviewService {
   private readonly logger = new Logger(ReviewService.name);
 
   // Paged, filtered and sorted like the other lists, e.g. ?receiverId=…&sort=-createdAt
+  // Reviews staff removed are left out
   async findAll(query: Partial<IQuery>) {
-    return await factory.getAll(this.reviewRepo, query);
+    return await factory.getAll(this.reviewRepo, query, {
+      moderationStatus: 'visible',
+    });
   }
 
   // Only the pending reviews the user has to write: as themselves, or as one
@@ -308,39 +345,8 @@ export class ReviewService {
     });
   }
 
-  // Recounts the receiver's ratingsCount and ratingsAverage from all their
-  // reviews. The receiver's row is locked first, so two reviews at once are
-  // counted one after the other and neither is lost
-  private async updateReceiverRatings(
-    manager: EntityManager,
-    { receiverId, receiverType }: Review,
-  ) {
-    const receiver = RECEIVER_ENTITY[receiverType];
-
-    await manager
-      .createQueryBuilder(receiver, 'receiver')
-      .setLock('pessimistic_write')
-      .where('receiver.id = :id', { id: receiverId })
-      .select('receiver.id')
-      .getOne();
-
-    const totals = await manager
-      .createQueryBuilder(Review, 'review')
-      .select('COUNT(*)', 'count')
-      .addSelect('AVG(review.rating)', 'average')
-      .where('review."receiverId" = :receiverId', { receiverId })
-      .andWhere('review."receiverType" = :receiverType', { receiverType })
-      .getRawOne<{ count: string; average: string | null }>();
-
-    const count = Number(totals?.count ?? 0);
-
-    await manager.update(receiver, receiverId, {
-      ratingsCount: count,
-      // Rounded to 2 decimals, e.g. 4.67
-      ratingsAverage: count
-        ? Math.round(Number(totals?.average) * 100) / 100
-        : 0,
-    });
+  private async updateReceiverRatings(manager: EntityManager, review: Review) {
+    await recountRatings(manager, review);
   }
 
   // The sender's type, or null when the user isn't the sender or its owner

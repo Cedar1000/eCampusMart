@@ -204,9 +204,11 @@ describe('ReviewService', () => {
     await expect(service.findAll({ page: '2' })).resolves.toEqual({
       data: [],
     });
+    // Reviews staff removed are left out
     expect(factory.getAll).toHaveBeenCalledWith(
       expect.objectContaining({ manager }),
       { page: '2' },
+      { moderationStatus: 'visible' },
     );
   });
 

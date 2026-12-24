@@ -85,4 +85,23 @@ export class Review extends BaseEntity {
       this.hasBody = true;
     }
   }
+
+  // Staff can remove a review that breaks the rules (admin issue #21; review
+  // moderation is #22). A removed review leaves the app's lists and the
+  // receiver's rating
+  @Column({ type: 'varchar', default: 'visible' })
+  moderationStatus: 'visible' | 'removed';
+
+  @Column({ type: 'text', nullable: true })
+  moderationReason: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  moderatedAt: Date | null;
+
+  // Staff names never reach the app
+  @Column({ type: 'uuid', nullable: true, select: false })
+  moderatedById: string | null;
+
+  @Column({ type: 'varchar', nullable: true, select: false })
+  moderatedByName: string | null;
 }

@@ -1,6 +1,7 @@
 import { Column, Entity, Index } from 'typeorm';
 import { BaseEntity } from 'src/common/base.entity';
 import type {
+  ReportAction,
   ReportCategory,
   ReportListingKind,
   ReportOwnerType,
@@ -88,4 +89,29 @@ export class Report extends BaseEntity {
   // When a moderator should have decided it by
   @Column({ type: 'timestamptz' })
   dueAt: Date;
+
+  // The moderator working on it (admin issue #21). Staff names never reach
+  // the app, which never reads reports anyway
+  @Index()
+  @Column({ type: 'uuid', nullable: true })
+  assigneeId: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  assigneeName: string | null;
+
+  // The decision, once it's actioned or dismissed
+  @Column({ type: 'varchar', nullable: true })
+  resolvedAction: ReportAction | null;
+
+  @Column({ type: 'text', nullable: true })
+  resolutionReason: string | null;
+
+  @Column({ type: 'uuid', nullable: true })
+  resolvedById: string | null;
+
+  @Column({ type: 'varchar', nullable: true })
+  resolvedByName: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  resolvedAt: Date | null;
 }

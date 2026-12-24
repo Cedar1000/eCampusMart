@@ -20,7 +20,39 @@ export const REPORT_CATEGORIES = [
 ] as const;
 export type ReportCategory = (typeof REPORT_CATEGORIES)[number];
 
-export type ReportStatus = 'open' | 'actioned' | 'dismissed';
+export const REPORT_STATUSES = ['open', 'actioned', 'dismissed'] as const;
+export type ReportStatus = (typeof REPORT_STATUSES)[number];
+
+// What a moderator can decide (the contract's ReportAction), and which fit
+// each kind of thing. Every report can be dismissed, or the person behind it
+// warned, suspended or banned
+export const REPORT_ACTIONS = [
+  'dismiss',
+  'warn_user',
+  'suspend_user',
+  'ban_user',
+  'hide_listing',
+  'remove_listing',
+  'remove_review',
+  'remove_message',
+] as const;
+export type ReportAction = (typeof REPORT_ACTIONS)[number];
+
+const ON_PERSON: ReportAction[] = [
+  'dismiss',
+  'warn_user',
+  'suspend_user',
+  'ban_user',
+];
+export const ACTIONS_FOR: Record<
+  'listing' | 'user' | 'message' | 'review',
+  readonly ReportAction[]
+> = {
+  listing: [...ON_PERSON, 'hide_listing', 'remove_listing'],
+  message: [...ON_PERSON, 'remove_message'],
+  review: [...ON_PERSON, 'remove_review'],
+  user: ON_PERSON,
+};
 export const REPORT_LISTING_KINDS = ['product', 'service', 'housing'] as const;
 export type ReportListingKind = (typeof REPORT_LISTING_KINDS)[number];
 export type ReportOwnerType = 'user' | 'product-store' | 'service-store';

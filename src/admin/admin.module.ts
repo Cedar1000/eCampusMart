@@ -89,6 +89,9 @@ import { AdminWalletAdjustmentsController } from './wallet-adjustments/admin-wal
 import { AdminWalletAdjustmentsService } from './wallet-adjustments/admin-wallet-adjustments.service';
 import { WalletAdjustment } from './wallet-adjustments/wallet-adjustment.entity';
 import { Report } from 'src/report/entities/report.entity';
+import { AdminReportsController } from './reports/admin-reports.controller';
+import { AdminReportsService } from './reports/admin-reports.service';
+import { UserWarning } from './users/user-warning.entity';
 
 // The /admin/* API for the admin back office. Staff sign in here, not through
 // /auth, and the app's user middleware is not applied to these routes (see AppModule)
@@ -129,6 +132,7 @@ import { Report } from 'src/report/entities/report.entity';
       PayoutAttempt,
       WalletAdjustment,
       Report,
+      UserWarning,
     ]),
     ProductModule,
     ServiceModule,
@@ -151,6 +155,7 @@ import { Report } from 'src/report/entities/report.entity';
     AdminOrdersController,
     AdminTransactionsController,
     AdminWalletAdjustmentsController,
+    AdminReportsController,
     AdminSupportController,
     AdminAuditController,
     AdminStaffController,
@@ -179,6 +184,7 @@ import { Report } from 'src/report/entities/report.entity';
     AdminTransactionsService,
     AdminPayoutsService,
     AdminWalletAdjustmentsService,
+    AdminReportsService,
     AdminSupportService,
     AdminCannedRepliesService,
     AdminAuditService,
