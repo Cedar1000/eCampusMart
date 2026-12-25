@@ -101,6 +101,9 @@ import { AdminConfigService } from './config/admin-config.service';
 import { AdminFeesController } from './config/admin-fees.controller';
 import { AdminAppConfigController } from './config/admin-app-config.controller';
 import { AdminAppConfigService } from './config/admin-app-config.service';
+import { AdminAnalyticsController } from './analytics/admin-analytics.controller';
+import { AdminAnalyticsService } from './analytics/admin-analytics.service';
+import { AdminExportsService } from './analytics/admin-exports.service';
 import { AdminBroadcastsController } from './broadcasts/admin-broadcasts.controller';
 import { AdminBroadcastsService } from './broadcasts/admin-broadcasts.service';
 import { Broadcast } from './broadcasts/broadcast.entity';
@@ -182,6 +185,7 @@ import { UserWarning } from './users/user-warning.entity';
     AdminFlagsController,
     AdminFeesController,
     AdminAppConfigController,
+    AdminAnalyticsController,
     AdminBroadcastsController,
     AdminHelpArticlesController,
     AdminSupportController,
@@ -218,6 +222,8 @@ import { UserWarning } from './users/user-warning.entity';
     FlagsSweep,
     AdminConfigService,
     AdminAppConfigService,
+    AdminAnalyticsService,
+    AdminExportsService,
     AdminBroadcastsService,
     BroadcastsSweep,
     AdminHelpArticlesService,
