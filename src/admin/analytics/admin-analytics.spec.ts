@@ -4,8 +4,8 @@ import { csvCell, toCsv } from './admin-exports.service';
 describe('marketplace numbers', () => {
   it('turns Lagos days into the instants they start and end at', () => {
     const range = lagosRange('2026-12-01', '2026-12-03');
-    expect(range.startsAt.toISOString()).toBe('2026-11-30T23:00:00.000Z');
-    expect(range.endsAt.toISOString()).toBe('2026-12-03T23:00:00.000Z');
+    expect(range.startsAt).toBe('2026-11-30T23:00:00.000Z');
+    expect(range.endsAt).toBe('2026-12-03T23:00:00.000Z');
   });
 
   it('refuses a backwards or too long range', () => {

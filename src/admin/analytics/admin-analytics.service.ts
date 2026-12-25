@@ -3,6 +3,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { IsDateString, IsIn, IsOptional, IsUUID } from 'class-validator';
 import { DataSource } from 'typeorm';
 import { Campus } from 'src/campus/entities/campus.entity';
+import { SUPPORT_TAGS } from 'src/support/entities/support-conversation.entity';
 import { TransactionDescription } from 'src/transaction/entities/transaction.entity';
 import { validationFailed } from '../admin-query';
 
@@ -10,13 +11,15 @@ export const INTERVALS = ['day', 'week', 'month'] as const;
 export type Interval = (typeof INTERVALS)[number];
 
 // The contract's FromRequired and ToRequired: dates, both included
-export class DateRangeDto {
+export class SupportAnalyticsDto {
   @IsDateString({ strict: true })
   from!: string;
 
   @IsDateString({ strict: true })
   to!: string;
+}
 
+export class DateRangeDto extends SupportAnalyticsDto {
   @IsOptional()
   @IsUUID()
   campusId?: string;
@@ -32,6 +35,7 @@ export class MarketplaceAnalyticsDto extends DateRangeDto {
 const LAGOS_OFFSET_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const MAX_RANGE_DAYS = 366;
+export const TOP_ARTICLES = 10;
 
 const LISTING_FEES = [
   TransactionDescription.PRODUCT_UPLOAD,
@@ -56,8 +60,12 @@ export const lagosRange = (from: string, to: string) => {
   return {
     from: start.toISOString().slice(0, 10),
     to: last.toISOString().slice(0, 10),
-    startsAt: new Date(start.getTime() - LAGOS_OFFSET_MS),
-    endsAt: new Date(last.getTime() + DAY_MS - LAGOS_OFFSET_MS),
+    // UTC ISO strings, not Dates: node-postgres sends a Date in the Node
+    // process's local time with an offset, and Postgres drops the offset when
+    // comparing with a timestamp column (BaseEntity's createdAt, which holds
+    // UTC). A string ending in Z reads right against both kinds of column
+    startsAt: new Date(start.getTime() - LAGOS_OFFSET_MS).toISOString(),
+    endsAt: new Date(last.getTime() + DAY_MS - LAGOS_OFFSET_MS).toISOString(),
   };
 };
 
@@ -287,6 +295,106 @@ export class AdminAnalyticsService {
       medianMinutes: minutes(row?.median ?? null),
       p90Minutes: minutes(row?.p90 ?? null),
       failedCount: Number(row?.failed ?? 0),
+    };
+  }
+
+  // The Reports page's support numbers (admin issue #30), for conversations
+  // and reports opened in the range, and Help Centre views on its days.
+  // BaseEntity's createdAt is a timestamp holding UTC; the others are
+  // timestamptz, so createdAt is converted before subtracting
+  async support(dto: SupportAnalyticsDto) {
+    const range = lagosRange(dto.from, dto.to);
+    const params = [range.startsAt, range.endsAt];
+
+    const [tags, [times], [reports], articles] = await Promise.all([
+      // A conversation counts once under each of its tags; one with none
+      // counts as other
+      this.dataSource.query<{ tag: string; count: string }[]>(
+        `SELECT tag, COUNT(*) AS "count"
+           FROM "support_conversation" s,
+                unnest(CASE WHEN cardinality(s."tags") = 0 THEN ARRAY['other']::text[]
+                            ELSE s."tags" END) AS tag
+          WHERE s."createdAt" >= $1 AND s."createdAt" < $2
+          GROUP BY tag`,
+        params,
+      ),
+      this.dataSource.query<
+        { firstReply: string | null; resolve: string | null }[]
+      >(
+        `SELECT percentile_cont(0.5) WITHIN GROUP (
+                  ORDER BY EXTRACT(EPOCH FROM s."firstReplyAt" - (s."createdAt" AT TIME ZONE 'UTC')) / 60)
+                  FILTER (WHERE s."firstReplyAt" IS NOT NULL) AS "firstReply",
+                percentile_cont(0.5) WITHIN GROUP (
+                  ORDER BY EXTRACT(EPOCH FROM s."resolvedAt" - (s."createdAt" AT TIME ZONE 'UTC')) / 60)
+                  FILTER (WHERE s."status" = 'resolved' AND s."resolvedAt" IS NOT NULL) AS "resolve"
+           FROM "support_conversation" s
+          WHERE s."createdAt" >= $1 AND s."createdAt" < $2`,
+        params,
+      ),
+      // Reports filed in the range, and what has been decided about them
+      this.dataSource.query<
+        {
+          received: string;
+          actioned: string;
+          dismissed: string;
+          decision: string | null;
+        }[]
+      >(
+        `SELECT COUNT(*) AS "received",
+                COUNT(*) FILTER (WHERE r."status" = 'actioned') AS "actioned",
+                COUNT(*) FILTER (WHERE r."status" = 'dismissed') AS "dismissed",
+                percentile_cont(0.5) WITHIN GROUP (
+                  ORDER BY EXTRACT(EPOCH FROM r."resolvedAt" - (r."createdAt" AT TIME ZONE 'UTC')) / 3600)
+                  FILTER (WHERE r."status" <> 'open' AND r."resolvedAt" IS NOT NULL) AS "decision"
+           FROM "report" r
+          WHERE r."createdAt" >= $1 AND r."createdAt" < $2`,
+        params,
+      ),
+      // Views are one per user per article per Lagos day
+      this.dataSource.query<
+        { articleId: string; title: string; views: string }[]
+      >(
+        `SELECT a."id" AS "articleId", a."title", COUNT(*) AS "views"
+           FROM "help_article_view" v
+           JOIN "help_article" a ON a."id" = v."articleId"
+          WHERE v."day" BETWEEN $1::date AND $2::date
+          GROUP BY a."id", a."title"
+          ORDER BY "views" DESC, a."title" ASC
+          LIMIT ${TOP_ARTICLES}`,
+        [range.from, range.to],
+      ),
+    ]);
+
+    const byTag = new Map(tags.map((row) => [row.tag, Number(row.count)]));
+    const round = (value: string | null | undefined) =>
+      value === null || value === undefined
+        ? null
+        : Math.round(Number(value) * 10) / 10;
+
+    return {
+      status: 'success',
+      message: 'OK',
+      data: {
+        from: range.from,
+        to: range.to,
+        conversationsByTag: SUPPORT_TAGS.map((tag) => ({
+          tag,
+          count: byTag.get(tag) ?? 0,
+        })),
+        medianFirstReplyMinutes: round(times?.firstReply),
+        medianResolveMinutes: round(times?.resolve),
+        reports: {
+          received: Number(reports?.received ?? 0),
+          actioned: Number(reports?.actioned ?? 0),
+          dismissed: Number(reports?.dismissed ?? 0),
+          medianDecisionHours: round(reports?.decision),
+        },
+        topArticles: articles.map((row) => ({
+          articleId: row.articleId,
+          title: row.title,
+          views: Number(row.views),
+        })),
+      },
     };
   }
 }
