@@ -18,14 +18,16 @@ import {
   AdminAnalyticsService,
   DateRangeDto,
   MarketplaceAnalyticsDto,
+  SupportAnalyticsDto,
 } from './admin-analytics.service';
 import { AdminExportsService, DATASETS } from './admin-exports.service';
 import type { Dataset } from './admin-exports.service';
 
 const DATASET_ENUM = Object.fromEntries(DATASETS.map((d) => [d, d]));
 
-// Per-campus numbers and CSV downloads (admin issue #29):
-// GET /admin/analytics/marketplace (finance) and
+// Per-campus numbers and CSV downloads (admin issue #29), and support
+// numbers (#30): GET /admin/analytics/marketplace (finance),
+// GET /admin/analytics/support (support, moderator) and
 // GET /admin/exports/{dataset} (each dataset as its list)
 @Controller('admin')
 @UseGuards(StaffAuthGuard)
@@ -40,6 +42,12 @@ export class AdminAnalyticsController {
   @StaffRoles(StaffRole.FINANCE)
   marketplace(@Query() query: MarketplaceAnalyticsDto) {
     return this.analytics.marketplace(query);
+  }
+
+  @Get('analytics/support')
+  @StaffRoles(StaffRole.SUPPORT, StaffRole.MODERATOR)
+  support(@Query() query: SupportAnalyticsDto) {
+    return this.analytics.support(query);
   }
 
   // Each dataset checks its own roles

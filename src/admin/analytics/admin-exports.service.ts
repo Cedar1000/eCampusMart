@@ -212,7 +212,7 @@ const QUERIES: Record<Dataset, { columns: string[]; sql: string }> = {
     ],
     sql: `SELECT s."id", s."userId", s."status", array_to_string(s."tags", ';') AS "tags", s."assigneeId",
                  s."orderId", s."transactionId", c."name" AS "campus", s."createdAt", s."firstReplyAt", s."resolvedAt",
-                 ROUND(CAST(EXTRACT(EPOCH FROM s."firstReplyAt" - s."createdAt") / 60 AS numeric), 1) AS "minutesToFirstReply"
+                 ROUND(CAST(EXTRACT(EPOCH FROM s."firstReplyAt" - (s."createdAt" AT TIME ZONE 'UTC')) / 60 AS numeric), 1) AS "minutesToFirstReply"
             FROM "support_conversation" s
             LEFT JOIN "user" u ON CAST(u."id" AS text) = CAST(s."userId" AS text)
             LEFT JOIN "campuses" c ON CAST(c."id" AS text) = u."campusId"
